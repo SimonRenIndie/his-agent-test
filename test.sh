@@ -3,6 +3,7 @@
 fail() { echo "FAIL: $1"; exit 1; }
 t=$(mktemp -d)
 [ "$(sh greet.sh Ann)" = "Hello, Ann!" ] || fail "greet with a name"
+[ "$(sh greet.sh)" = "Hello, world!" ] || fail "greet with no name"
 printf 'a\nb\n' > "$t/two.txt"
 [ "$(sh count.sh "$t/two.txt")" = "2" ] || fail "count two lines"
 [ "$(sh upper.sh abc)" = "ABC" ] || fail "upper abc"
