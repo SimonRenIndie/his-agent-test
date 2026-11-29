@@ -4,6 +4,8 @@ fail() { echo "FAIL: $1"; exit 1; }
 t=$(mktemp -d)
 [ "$(sh greet.sh Ann)" = "Hello, Ann!" ] || fail "AC2: greet with a name"
 [ "$(sh greet.sh)" = "Hello, world!" ] || fail "AC1: greet with no name"
+[ "$(sh greet.sh "  ")" = "Hello, world!" ] || fail "AC1 greet with a name of only spaces"
+[ "$(sh greet.sh "Mary Ann")" = "Hello, Mary Ann!" ] || fail "AC1 greet keeps the spaces inside a name"
 printf 'a\nb\n' > "$t/two.txt"
 [ "$(sh count.sh "$t/two.txt")" = "2" ] || fail "AC2 count two lines with trailing newline"
 [ "$(sh upper.sh hello there)" = "HELLO THERE" ] || fail "AC1 upper several words"
