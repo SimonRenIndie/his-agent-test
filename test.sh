@@ -13,3 +13,5 @@ printf 'a\nb\nc' > "$t/x=1"
 [ "$(cd "$t" && sh "$OLDPWD/count.sh" x=1 < /dev/null)" = "3" ] || fail "AC2 count a file named like a name=value assignment"
 [ -n "$(sh count.sh < /dev/null 2>&1)" ] && [ "$(sh count.sh < /dev/null 2>/dev/null)" = "" ] || fail "count with no argument reports an error instead of reading stdin"
 echo ok
+
+exit 1  # deliberate failure for the re-run test
