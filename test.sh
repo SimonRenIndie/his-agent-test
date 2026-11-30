@@ -220,7 +220,12 @@ nfresh p1; mkdir "$t/p1w"; echo keep > "$t/p1w/keep"
 nrun add a; nrun add b
 ino1=$(ls -i "$nf" | awk '{ print $1 }')
 (cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-before")
-(cd "$t/p1w" && NOTES_FILE="$nf" TMPDIR="$t/p1-no-tmpdir" sh "$notes" del 1 > /dev/null) || fail "notes P1: del works without a usable TMPDIR, its temp file sits in the notes dir"
+mkdir "$t/p1-bin"; realmv=$(command -v mv)
+printf '%s\n' '#!/bin/sh' 'for a; do src=$last; last=$a; done' "printf '%s\\n' \"\$src\" > '$t/p1-mvsrc'" "exec '$realmv' \"\$@\"" > "$t/p1-bin/mv"
+chmod +x "$t/p1-bin/mv"
+(cd "$t/p1w" && PATH="$t/p1-bin:$PATH" NOTES_FILE="$nf" TMPDIR="$t/p1-no-tmpdir" sh "$notes" del 1 > /dev/null) || fail "notes P1: del works without a usable TMPDIR, its temp file sits in the notes dir"
+# A shell whose mv is a builtin (busybox) never runs the PATH shim, so this check needs mv to be a file.
+case $realmv in /*) [ -f "$t/p1-mvsrc" ] && [ "$(dirname "$(cat "$t/p1-mvsrc")")" = "$t/p1" ] || fail "notes P1: del moves its temp file from the notes dir over the notes file" ;; esac
 (cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-after")
 cmp -s "$t/p1-before" "$t/p1-after" || fail "notes P1: del creates nothing outside the notes dir"
 ino2=$(ls -i "$nf" | awk '{ print $1 }')
