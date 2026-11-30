@@ -14,4 +14,5 @@ printf 'a\nb' > "$t/two-no-nl.txt"
 printf 'a\nb\nc' > "$t/x=1"
 [ "$(cd "$t" && sh "$OLDPWD/count.sh" x=1 < /dev/null)" = "3" ] || fail "AC2 count a file named like a name=value assignment"
 [ -n "$(sh count.sh < /dev/null 2>&1)" ] && [ "$(sh count.sh < /dev/null 2>/dev/null)" = "" ] || fail "count with no argument reports an error instead of reading stdin"
+[ "$(sh repeat.sh hi 2)" = "$(printf 'hi\nhi')" ] || fail "repeat a word twice"
 echo ok
