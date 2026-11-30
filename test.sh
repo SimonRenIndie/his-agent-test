@@ -9,6 +9,17 @@ printf 'a\nb\n' > "$t/two.txt"
 [ "$(sh upper.sh hello there)" = "HELLO THERE" ] || fail "AC1 upper several words"
 [ "$(sh upper.sh abc)" = "ABC" ] || fail "AC2 upper a single word"
 [ "$(sh upper.sh zebra quiz-9 a_b)" = "ZEBRA QUIZ-9 A_B" ] || fail "AC3 upper every a-z letter and leave other characters"
+sh upper.sh > "$t/out" 2> "$t/err"; rc=$?
+[ "$rc" = 2 ] || fail "upper no-args AC1: exit status is 2"
+printf '%s\n' "usage: upper.sh WORD..." > "$t/usage"
+cmp -s "$t/err" "$t/usage" || fail "upper no-args AC2: stderr is exactly the usage line"
+[ ! -s "$t/out" ] || fail "upper no-args AC3: stdout is empty"
+sh upper.sh hello there > "$t/out" 2> "$t/err"; rc=$?
+printf 'HELLO THERE\n' > "$t/want"
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "upper no-args AC4: with arguments prints the upper-cased text, exit 0, no stderr"
+sh upper.sh "" > "$t/out" 2> "$t/err"; rc=$?
+printf '\n' > "$t/want"
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "upper no-args AC4: an empty-string argument still prints an empty line, exit 0"
 printf 'a\nb' > "$t/two-no-nl.txt"
 [ "$(sh count.sh "$t/two-no-nl.txt")" = "2" ] || fail "AC1 count two lines without trailing newline"
 printf 'a\nb\nc' > "$t/x=1"
