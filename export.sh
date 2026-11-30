@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prints the notes of $NOTES_FILE (default ./notes.txt) as CSV, an id,text header then one row per note, oldest first: export.sh [FILE] writes FILE instead and prints exported <n>.
+# Prints the notes of $NOTES_FILE (default ./notes.txt) as CSV, a "# notes-export v1" format line, an id,text header, then one row per note, oldest first: export.sh [FILE] writes FILE instead and prints exported <n>.
 usage() { echo "usage: export.sh [FILE]" >&2; exit 2; }
 [ "$#" -le 1 ] || usage
 # Byte-for-byte output, whatever the caller's locale.
@@ -48,10 +48,10 @@ if [ "$#" -eq 1 ]; then
 fi
 # A stored line is "<id>: <text>"; the text is everything after the first ": ". A line without ": " (only a hand edit makes one)
 # has an empty id and is all text. The text is quoted only when it holds a comma or a double quote.
-# One pass prints the header, the rows and then the row count on a last line of its own.
+# One pass prints the format line, the header, the rows and then the row count on a last line of its own.
 [ -f "$file" ] && in=$file || in=/dev/null
 csv=$(awk '
-  BEGIN { print "id,text" }
+  BEGIN { print "# notes-export v1"; print "id,text" }
   {
     i = index($0, ": ")
     if (i) { id = substr($0, 1, i - 1); text = substr($0, i + 2) } else { id = ""; text = $0 }

@@ -332,36 +332,36 @@ mrun sh menu.sh
 grep -q '^export\.sh - .' "$t/out" && ! grep -q '^export\.sh - (no description)$' "$t/out" || fail "export P1: the menu shows a real description for export.sh"
 nfresh x1
 nrun add one; nrun add two; nrun add three
-xrun; nok "id,text" "1,one" "2,two" "3,three" || fail "export AC1: prints id,text then 1,one 2,two 3,three, exit 0, no stderr"
+xrun; nok "# notes-export v1" "id,text" "1,one" "2,two" "3,three" || fail "export AC1: prints id,text then 1,one 2,two 3,three, exit 0, no stderr"
 mkdir "$t/x1u"
 (unset NOTES_FILE; cd "$t/x1u" && sh "$notes" add one && sh "$notes" add two) > /dev/null
-xin "$t/x1u"; nok "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE unset reads ./notes.txt of the current directory"
-nf=; xcd "$t/x1u"; nok "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE empty reads ./notes.txt of the current directory"
+xin "$t/x1u"; nok "# notes-export v1" "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE unset reads ./notes.txt of the current directory"
+nf=; xcd "$t/x1u"; nok "# notes-export v1" "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE empty reads ./notes.txt of the current directory"
 mkdir "$t/x1a"; (cd "$t/x1a" && NOTES_FILE=x=1 sh "$notes" add one && NOTES_FILE=x=1 sh "$notes" add two) > /dev/null
-nf=x=1; xcd "$t/x1a" < /dev/null; nok "id,text" "1,one" "2,two" || fail "export AC1: a NOTES_FILE named like an awk assignment (x=1) is read as the notes file"
+nf=x=1; xcd "$t/x1a" < /dev/null; nok "# notes-export v1" "id,text" "1,one" "2,two" || fail "export AC1: a NOTES_FILE named like an awk assignment (x=1) is read as the notes file"
 nfresh x1n; printf '1: a\n2: b' > "$nf"
-xrun; nok "id,text" "1,a" "2,b" || fail "export AC1: a last store line without a trailing newline is exported"
-nfresh x1o; echo id,text > "$t/x1o-want"
+xrun; nok "# notes-export v1" "id,text" "1,a" "2,b" || fail "export AC1: a last store line without a trailing newline is exported"
+nfresh x1o; printf '%s\n' "# notes-export v1" "id,text" > "$t/x1o-want"
 i=1; while [ "$i" -le 12 ]; do nrun add "n$i"; echo "$i,n$i" >> "$t/x1o-want"; i=$((i + 1)); done
 xrun; cmp -s "$t/out" "$t/x1o-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export AC1: notes 1 to 12 are exported oldest first, 10 to 12 after 9"
 nfresh x2
 nrun add one; nrun add "a, b"; nrun add 'say "hi"'; nrun add '"x", y'; nrun add plain text
-xrun; nok "id,text" "1,one" '2,"a, b"' '3,"say ""hi"""' '4,"""x"", y"' "5,plain text" || fail "export AC2: a text with a comma or a double quote is quoted with its quotes doubled, others are not"
+xrun; nok "# notes-export v1" "id,text" "1,one" '2,"a, b"' '3,"say ""hi"""' '4,"""x"", y"' "5,plain text" || fail "export AC2: a text with a comma or a double quote is quoted with its quotes doubled, others are not"
 nfresh x3
-xrun; nok "id,text" && [ -z "$(ls -A "$t/x3")" ] || fail "export AC3: a missing store prints only id,text, exit 0, and creates no file"
+xrun; nok "# notes-export v1" "id,text" && [ -z "$(ls -A "$t/x3")" ] || fail "export AC3: a missing store prints only id,text, exit 0, and creates no file"
 : > "$nf"
-xrun; nok "id,text" && [ "$(ls -A "$t/x3")" = notes ] || fail "export AC3: an empty notes file prints only id,text, exit 0, and creates no file"
+xrun; nok "# notes-export v1" "id,text" && [ "$(ls -A "$t/x3")" = notes ] || fail "export AC3: an empty notes file prints only id,text, exit 0, and creates no file"
 mkdir "$t/x3d"
-xin "$t/x3d"; nok "id,text" && [ -z "$(ls -A "$t/x3d")" ] || fail "export AC3: NOTES_FILE unset and no ./notes.txt prints only id,text and creates no file"
+xin "$t/x3d"; nok "# notes-export v1" "id,text" && [ -z "$(ls -A "$t/x3d")" ] || fail "export AC3: NOTES_FILE unset and no ./notes.txt prints only id,text and creates no file"
 mkdir "$t/x4"
-printf '%s\n' "id,text" "1,one" "2,two" "3,three" > "$t/x4-want"
+printf '%s\n' "# notes-export v1" "id,text" "1,one" "2,two" "3,three" > "$t/x4-want"
 nf="$t/x1/notes"
 xrun "$t/x4/out.csv"; nok "exported 3" && cmp -s "$t/x4/out.csv" "$t/x4-want" || fail "export AC4: FILE holds the CSV that stdout shows, stdout is only exported 3, exit 0"
 { cat "$t/x4-want" "$t/x4-want"; echo stale; } > "$t/x4/old.csv"
 xrun "$t/x4/old.csv"; nok "exported 3" && cmp -s "$t/x4/old.csv" "$t/x4-want" || fail "export AC4: an existing longer FILE is overwritten with exactly the CSV"
 nf="$t/x2/notes"; xrun; cp "$t/out" "$t/x4-want2"
 xrun "$t/x4/q.csv"; nok "exported 5" && cmp -s "$t/x4/q.csv" "$t/x4-want2" || fail "export AC4: quoted rows are written to FILE byte for byte as on stdout"
-nfresh x4e; printf 'id,text\n' > "$t/x4-want0"; echo junk > "$t/x4/e.csv"
+nfresh x4e; printf '# notes-export v1\nid,text\n' > "$t/x4-want0"; echo junk > "$t/x4/e.csv"
 xrun "$t/x4/e.csv"; nok "exported 0" && cmp -s "$t/x4/e.csv" "$t/x4-want0" && [ -z "$(ls -A "$t/x4e")" ] || fail "export AC4: with a missing store FILE holds only the header and stdout is exported 0"
 : > "$nf"; echo junk > "$t/x4/e.csv"
 xrun "$t/x4/e.csv"; nok "exported 0" && cmp -s "$t/x4/e.csv" "$t/x4-want0" || fail "export AC4: with an empty notes file FILE holds only the header and stdout is exported 0"
@@ -369,12 +369,12 @@ nfresh x10
 nrun add one; nrun add two
 nsnap x10-before
 xrun; nsnap x10-after
-nok "id,text" "1,one" "2,two" && cmp -s "$t/x10-before" "$t/x10-after" || fail "export AC10: export to stdout leaves the notes file and .lastid byte-for-byte unchanged"
+nok "# notes-export v1" "id,text" "1,one" "2,two" && cmp -s "$t/x10-before" "$t/x10-after" || fail "export AC10: export to stdout leaves the notes file and .lastid byte-for-byte unchanged"
 xrun "$t/x10.csv"; nsnap x10-after
 nok "exported 2" && cmp -s "$t/x10-before" "$t/x10-after" || fail "export AC10: export to FILE leaves the notes file and .lastid byte-for-byte unchanged"
 nfresh x10b
 nrun add one; nrun add two; nrun add three; : > "$nf"; nrun add four
-xrun; nok "id,text" "4,four" || fail "export AC10: a notes file emptied by hand then given add four exports as 4,four"
+xrun; nok "# notes-export v1" "id,text" "4,four" || fail "export AC10: a notes file emptied by hand then given add four exports as 4,four"
 nfresh x11; nrun add one; mkdir "$t/x11w"; echo keep > "$t/x11w/a"
 nsnap x11-before; dsnap "$t/x11w" x11w-before
 x11() {
@@ -385,7 +385,7 @@ x11() {
 x11 a b; x11 a b c; x11 "" ""; x11 new.csv b
 mkdir "$t/x15"
 (unset NOTES_FILE; cd "$t/x15" && sh "$notes" add one && sh "$notes" add two) > /dev/null
-printf '%s\n' "id,text" "1,one" "2,two" > "$t/x15-want"
+printf '%s\n' "# notes-export v1" "id,text" "1,one" "2,two" > "$t/x15-want"
 dsnap "$t/x15" x15-before; cp "$t/x15/notes.txt" "$t/x15-store"; cp "$t/x15/notes.txt.lastid" "$t/x15-last"
 for f in notes.txt ./notes.txt "$t/x15/notes.txt" "$t/x15/../x15/notes.txt" notes.txt.lastid ./notes.txt.lastid "$t/x15/notes.txt.lastid"; do
   xin "$t/x15" "$f"; dsnap "$t/x15" x15-after
@@ -510,7 +510,7 @@ nf="$t/x16-nostore/notes"; xrun "$t/x16-nofile/out.csv"
 xfail "cannot write file" 1 && [ ! -e "$t/x16-nostore" ] && [ ! -e "$t/x16-nofile" ] || fail "export AC16: FILE in a missing dir, with the store's dir missing too, prints only cannot write file, exit 1"
 nfresh xp2
 nrun add a; nrun add b; nrun add c; nrun del 2
-xrun; nok "id,text" "1,a" "3,c" || fail "export P2: after del 2 the store exports as id,text 1,a 3,c with the gap kept"
+xrun; nok "# notes-export v1" "id,text" "1,a" "3,c" || fail "export P2: after del 2 the store exports as id,text 1,a 3,c with the gap kept"
 mkdir "$t/xp4"
 (cd "$t/xp4" && NOTES_FILE= sh "$notes" add one && NOTES_FILE= sh "$notes" add two) > /dev/null
 dsnap "$t/xp4" xp4-before
@@ -524,7 +524,7 @@ mkdir "$t/xp4e"; xcd "$t/xp4e" notes.txt
 xstore && [ -z "$(ls -A "$t/xp4e")" ] || fail "export P4: NOTES_FILE empty refuses notes.txt before the store exists"
 nfresh xp5; mkdir "$t/xp5w"; echo keep > "$t/xp5w/zz"
 for n in -n 'a\b %s' 'x: y' '$(touch pwned)' '*' '  two lead and two trail  ' "tab${tab}inside" 'héllo ✓'; do nrun add "$n"; done
-printf '%s\n' "id,text" "1,-n" '2,a\b %s' "3,x: y" '4,$(touch pwned)' "5,*" "6,  two lead and two trail  " "7,tab${tab}inside" "8,héllo ✓" > "$t/xp5-want"
+printf '%s\n' "# notes-export v1" "id,text" "1,-n" '2,a\b %s' "3,x: y" '4,$(touch pwned)' "5,*" "6,  two lead and two trail  " "7,tab${tab}inside" "8,héllo ✓" > "$t/xp5-want"
 xcd "$t/xp5w"
 cmp -s "$t/out" "$t/xp5-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export P5: note text is exported byte for byte, unquoted and never interpreted"
 for l in C C.UTF-8; do
@@ -534,13 +534,13 @@ done
 xcd "$t/xp5w" "$t/xp5.csv"; nok "exported 8" && cmp -s "$t/xp5.csv" "$t/xp5-want" || fail "export P5: FILE holds the same uninterpreted bytes"
 [ -z "$(find "$t" -name pwned)" ] && [ ! -e pwned ] || fail "export P5: no file named pwned is created"
 nfresh xp5u; printf '1: a\303(b\n2: é\377\n3: \342\202, x\n' > "$nf"
-printf 'id,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n' > "$t/xp5u-want"
+printf '# notes-export v1\nid,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n' > "$t/xp5u-want"
 for l in C.UTF-8 C; do
   NOTES_FILE="$nf" LC_ALL=$l sh "$xsh" > "$t/out" 2> "$t/err"; rc=$?
   cmp -s "$t/out" "$t/xp5u-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export P5: bytes that are not valid UTF-8 are exported unchanged, with empty stderr, under LC_ALL=$l"
 done
 nfresh xp5c; printf '1: a\nhello\n' > "$nf"
-xrun; nok "id,text" "1,a" ",hello" || fail "export P5: a hand-edited store line without ': ' is exported whole as the text, with an empty id"
+xrun; nok "# notes-export v1" "id,text" "1,a" ",hello" || fail "export P5: a hand-edited store line without ': ' is exported whole as the text, with an empty id"
 if [ -w /dev/full ]; then
   nf="$t/x1/notes"; xrun /dev/full
   xfail "cannot write file" 1 || fail "export P6: a write error on FILE prints only cannot write file, exit 1, and no exported line"
@@ -557,4 +557,16 @@ nok "exported 1" && cmp -s "$t/xp7-before" "$t/xp7-after" && [ "$(ls -A "$t/xp7o
 xcd "$t/xp7" out.csv
 nok "exported 1" && [ "$(ls -A "$t/xp7" | tr '\n' ' ')" = "notes notes.lastid out.csv " ] || fail "export P7: export to a FILE in the notes dir adds only FILE there"
 [ "$had_root_notes" = yes ] || [ ! -e notes.txt ] || fail "notes P6: the export checks create no notes.txt in the repo root"
+# The format line comes first, in the same single write as the rest, on stdout and in FILE.
+fl='# notes-export v1'
+nfresh xf1; nrun add one; nrun add two
+xrun; [ "$(sed -n 1p "$t/out")" = "$fl" ] && [ "$(sed -n 2p "$t/out")" = "id,text" ] && [ "$(wc -l < "$t/out")" -eq 4 ] || fail "export format P1: stdout starts with the format line, then the header, then one line per note"
+xrun "$t/xf1.csv"; nok "exported 2" && [ "$(sed -n 1p "$t/xf1.csv")" = "$fl" ] && [ "$(sed -n 2p "$t/xf1.csv")" = "id,text" ] && [ "$(wc -l < "$t/xf1.csv")" -eq 4 ] || fail "export format P1: FILE starts with the format line, the notes are counted without it"
+nfresh xf1e; xrun "$t/xf1e.csv"; nok "exported 0" && [ "$(wc -l < "$t/xf1e.csv")" -eq 2 ] || fail "export format P1: with no notes FILE holds the format line and the header and the count is 0"
+case $(sed -n 2p export.sh) in *"$fl"*"id,text"* | *"id,text"*"$fl"*) ;; *) fail "export format P2: line 2 of export.sh names the format line and the header" ;; esac
+mrun sh menu.sh
+grep -F "export.sh - " "$t/out" | grep -qF "$fl" || fail "export format P2: the menu shows the format line in the description of export.sh"
+nfresh xf3; nrun add one; mkdir "$t/xf3w"
+xin "$t/xf3w" notes.txt; xstore && [ -z "$(ls -A "$t/xf3w")" ] || fail "export format P3: a refused export creates no file, not even one holding only the format line"
+xrun "$t/xf3w/nodir/out.csv"; xfail "cannot write file" 1 && [ -z "$(ls -A "$t/xf3w")" ] || fail "export format P3: an unwritable FILE creates no file and prints no format line"
 echo ok
