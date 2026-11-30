@@ -120,11 +120,11 @@ mkdir "$t/n11u" "$t/n11o"
 mkdir "$t/n11e"
 (cd "$t/n11e" && NOTES_FILE= sh "$notes" add hi > /dev/null)
 [ "$(cd "$t/n11e" && NOTES_FILE= sh "$notes" list)" = "1: hi" ] && [ -f "$t/n11e/notes.txt" ] || fail "notes AC11: NOTES_FILE empty uses ./notes.txt of the current directory"
-mkdir "$t/n11a" "$t/n11b"
-nf="$t/n11a/notes"; nrun add a1; nrun add a2
-nf="$t/n11b/notes"; nrun add b1; nok 1 || fail "notes AC11: a second NOTES_FILE starts its own ids at 1"
+mkdir "$t/n11s"
+nf="$t/n11s/a"; nrun add a1; nrun add a2
+nf="$t/n11s/b"; nrun add b1; nok 1 || fail "notes AC11: a second NOTES_FILE starts its own ids at 1"
 nrun list; nok "1: b1" || fail "notes AC11: a second NOTES_FILE has its own notes"
-nf="$t/n11a/notes"; nrun list; nok "1: a1" "2: a2" || fail "notes AC11: the first NOTES_FILE keeps its own notes"
+nf="$t/n11s/a"; nrun list; nok "1: a1" "2: a2" || fail "notes AC11: the first NOTES_FILE keeps its own notes"
 mkdir "$t/n12"; nf="$t/n12/notes"
 nrun add hello world; nrun add -n; nrun add 'a\b %s'; nrun add 'x: y'; nrun add "l1${nl}l2"
 nrun list; nok "1: hello world" "2: -n" '3: a\b %s' "4: x: y" "5: l1 l2" || fail "notes AC12: text is joined by one space, stored literally, a newline becomes a space"
