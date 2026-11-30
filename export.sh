@@ -24,7 +24,13 @@ where() {
     */*) dir=${f%/*} base=${f##*/} ;;
     *) dir=. base=$f ;;
   esac
-  dir=$(CDPATH= cd -P -- "${dir:-/}" 2>/dev/null && pwd -P && echo .) || return 1
+  # cd reads a bare "-" as $OLDPWD, a leading "-" as an option and looks a plain relative name up in CDPATH; a ./ prefix stops all three.
+  case $dir in
+    '') dir=/ ;;
+    /*) ;;
+    *) dir=./$dir ;;
+  esac
+  dir=$(cd -P "$dir" 2>/dev/null && pwd -P && echo .) || return 1
   dir=${dir%"$nl."}
   printf '%s/%s.' "$dir" "$base"
 }
@@ -32,7 +38,7 @@ if [ "$#" -eq 1 ]; then
   out=$1
   # Export never writes the store. -ef only matches files that exist (and catches hard links), so a store not created yet is matched by
   # the physical path a write would land on.
-  path=$(where "$out") || path=
+  path=$(where "$out")
   for s in "$file" "$file.lastid"; do
     if [ "$out" -ef "$s" ] || { [ -n "$path" ] && [ "$path" = "$(where "$s")" ]; }; then
       echo "FILE is the notes store" >&2
@@ -40,16 +46,17 @@ if [ "$#" -eq 1 ]; then
     fi
   done
 fi
-# A stored line is "<id>: <text>"; the text is everything after the first ": ". It is quoted only when it holds a comma or a double quote.
+# A stored line is "<id>: <text>"; the text is everything after the first ": ". A line without ": " (only a hand edit makes one)
+# has an empty id and is all text. The text is quoted only when it holds a comma or a double quote.
 # One pass prints the header, the rows and then the row count on a last line of its own.
 [ -f "$file" ] && in=$file || in=/dev/null
 csv=$(awk '
   BEGIN { print "id,text" }
   {
     i = index($0, ": ")
-    text = substr($0, i + 2)
+    if (i) { id = substr($0, 1, i - 1); text = substr($0, i + 2) } else { id = ""; text = $0 }
     if (text ~ /[",]/) { gsub(/"/, "\"\"", text); text = "\"" text "\"" }
-    print substr($0, 1, i - 1) "," text
+    print id "," text
   }
   END { print NR }' < "$in") || exit 1
 n=${csv##*"$nl"}
