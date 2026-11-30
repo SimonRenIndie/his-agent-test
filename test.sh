@@ -14,5 +14,31 @@ printf 'a\nb' > "$t/two-no-nl.txt"
 printf 'a\nb\nc' > "$t/x=1"
 [ "$(cd "$t" && sh "$OLDPWD/count.sh" x=1 < /dev/null)" = "3" ] || fail "AC2 count a file named like a name=value assignment"
 [ -n "$(sh count.sh < /dev/null 2>&1)" ] && [ "$(sh count.sh < /dev/null 2>/dev/null)" = "" ] || fail "count with no argument reports an error instead of reading stdin"
-[ "$(sh repeat.sh hi 2)" = "$(printf 'hi\nhi')" ] || fail "repeat a word twice"
+# repeat.sh
+for n in 1 2 5; do
+  i=0; : > "$t/want"
+  while [ "$i" -lt "$n" ]; do echo hi >> "$t/want"; i=$((i + 1)); done
+  sh repeat.sh hi "$n" > "$t/out" 2> "$t/err"; rc=$?
+  cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "AC1 repeat prints the word $n times, one per line, exit 0, no stderr"
+done
+printf '%s\n' "usage: repeat.sh WORD N" > "$t/usage"
+for n in 0 6 two 1.5 -1 01 "" +2 " 2"; do
+  sh repeat.sh hi "$n" > "$t/out" 2> "$t/err"; rc=$?
+  [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/usage" && [ "$rc" = 2 ] || fail "AC2 repeat rejects bad N '$n' with the usage line and exit 2"
+done
+sh repeat.sh hi > "$t/out" 2> "$t/err"; rc=$?
+[ ! -s "$t/out" ] && cmp -s "$t/err" "$t/usage" && [ "$rc" = 2 ] || fail "AC2 repeat rejects a missing N with the usage line and exit 2"
+printf -- '-n\n-n\n' > "$t/want"
+sh repeat.sh -n 2 > "$t/out" 2> "$t/err"; rc=$?
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "AC3 repeat prints a WORD that looks like an option unchanged"
+printf 'a b\na b\n' > "$t/want"
+sh repeat.sh "a b" 2 > "$t/out" 2> "$t/err"; rc=$?
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "AC3 repeat prints a WORD with a space unchanged"
+printf '\n\n' > "$t/want"
+sh repeat.sh "" 2 > "$t/out" 2> "$t/err"; rc=$?
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "AC3 repeat prints an empty WORD as empty lines"
+sh repeat.sh > "$t/out" 2> "$t/err"; rc=$?
+[ ! -s "$t/out" ] && cmp -s "$t/err" "$t/usage" && [ "$rc" = 2 ] || fail "AC3 repeat rejects no arguments with the usage line and exit 2"
+sh repeat.sh hi 2 extra > "$t/out" 2> "$t/err"; rc=$?
+[ ! -s "$t/out" ] && cmp -s "$t/err" "$t/usage" && [ "$rc" = 2 ] || fail "AC3 repeat rejects three arguments with the usage line and exit 2"
 echo ok
