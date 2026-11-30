@@ -158,6 +158,14 @@ nfresh d4
 nrun add a; nrun add b; nrun add c
 nrun del 2; nok "deleted 2" || fail "notes AC4: del 2 prints deleted 2, exit 0, no stderr"
 nrun list; nok "1: a" "3: c" || fail "notes AC4: del 2 leaves the other notes unchanged"
+nfresh d4b
+nrun add "  a\\b${tab}-n %s *  "; nrun add x
+nrun del 2
+nrun list; nok "1:   a\\b${tab}-n %s *  " || fail "notes AC4: del keeps a surviving note's backslash, tab and blanks byte for byte"
+nfresh d4c
+i=1; while [ "$i" -le 12 ]; do nrun add "n$i"; i=$((i + 1)); done
+nrun del 1
+nrun list; nok "2: n2" "3: n3" "4: n4" "5: n5" "6: n6" "7: n7" "8: n8" "9: n9" "10: n10" "11: n11" "12: n12" || fail "notes AC4: del 1 among 12 notes leaves notes 10 to 12"
 nfresh d5
 nrun add a; nrun add b; nrun add c; nrun del 2
 nsnap d5-before
@@ -176,6 +184,10 @@ nrun add Buy MILK; nrun add milk run; nrun add tea
 nrun search milk; nok "1: Buy MILK" "2: milk run" || fail "notes AC6: search milk prints 1: Buy MILK and 2: milk run"
 nrun search MiLk; nok "1: Buy MILK" "2: milk run" || fail "notes AC6: search is ASCII case-insensitive"
 nrun search coffee; nok "no match" || fail "notes AC6: search coffee prints no match"
+nfresh d6c
+nrun add "École"
+NOTES_FILE="$nf" LC_ALL=C.UTF-8 sh "$notes" search "école" > "$t/out" 2> "$t/err"; rc=$?
+nok "no match" || fail "notes AC6: search folds ASCII letters only, also under a UTF-8 locale"
 nfresh d6b
 nrun add buy milk; nrun add milk buy
 nrun search buy milk; nok "1: buy milk" || fail "notes AC6: search buy milk searches for the joined phrase"
@@ -207,7 +219,10 @@ nrun search 'x\y'; nok '2: x\y' || fail "notes AC14: a backslash is matched lite
 nfresh p1; mkdir "$t/p1w"; echo keep > "$t/p1w/keep"
 nrun add a; nrun add b
 ino1=$(ls -i "$nf" | awk '{ print $1 }')
-(cd "$t/p1w" && NOTES_FILE="$nf" sh "$notes" del 1 > /dev/null)
+(cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-before")
+(cd "$t/p1w" && NOTES_FILE="$nf" TMPDIR="$t/p1-no-tmpdir" sh "$notes" del 1 > /dev/null) || fail "notes P1: del works without a usable TMPDIR, its temp file sits in the notes dir"
+(cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-after")
+cmp -s "$t/p1-before" "$t/p1-after" || fail "notes P1: del creates nothing outside the notes dir"
 ino2=$(ls -i "$nf" | awk '{ print $1 }')
 nrun list; nok "2: b" || fail "notes P1: del keeps the other notes"
 [ "$ino1" != "$ino2" ] || fail "notes P1: del replaces the notes file with mv instead of rewriting it in place"
