@@ -265,11 +265,11 @@ mdesc() { sed -n 2p "$1" | sed "s/^#[ $tab]*//"; }
 mfix() { md="$t/$1"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mline="menu.sh - $(mdesc "$menu")"; }
 mscript() { printf '#!/bin/sh\n%s\n' "$2" > "$md/$1"; }
 : > "$t/want9"
-for s in count export greet menu notes repeat upper; do
+for s in count export greet import menu notes repeat upper; do
   printf '%s - %s\n' "$s.sh" "$(mdesc "$s.sh")" >> "$t/want9"
 done
 mrun sh menu.sh
-cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the seven scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the eight scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
 grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
 mrun sh -c 'cd / && sh "$1"' sh "$menu"
 cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
@@ -557,4 +557,178 @@ nok "exported 1" && cmp -s "$t/xp7-before" "$t/xp7-after" && [ "$(ls -A "$t/xp7o
 xcd "$t/xp7" out.csv
 nok "exported 1" && [ "$(ls -A "$t/xp7" | tr '\n' ' ')" = "notes notes.lastid out.csv " ] || fail "export P7: export to a FILE in the notes dir adds only FILE there"
 [ "$had_root_notes" = yes ] || [ ! -e notes.txt ] || fail "notes P6: the export checks create no notes.txt in the repo root"
+# import.sh
+ish="$PWD/import.sh"
+irun() { NOTES_FILE="$nf" sh "$ish" "$@" > "$t/out" 2> "$t/err" < /dev/null; rc=$?; }
+[ "$(sed -n 1p import.sh)" = "#!/bin/sh" ] || fail "import P1: line 1 is #!/bin/sh"
+case $(sed -n 2p import.sh) in "# "?*) ;; *) fail "import P1: line 2 is a # description" ;; esac
+mrun sh menu.sh
+grep -q '^import\.sh - .' "$t/out" && ! grep -q '^import\.sh - (no description)$' "$t/out" || fail "import P1: the menu shows a real description for import.sh"
+nfresh i5s; nrun add one; nrun add two; nrun add three
+NOTES_FILE="$nf" sh "$xsh" "$t/i5.csv" > /dev/null && [ "$(sed -n 1p "$t/i5.csv")" = id,text ] || fail "import AC5: export.sh writes the 3-note CSV the import checks use"
+cp "$t/i5.csv" "$t/i5-orig"
+nfresh i5
+irun "$t/i5.csv"; nok "imported 3" || fail "import AC5: a 3-note export into an empty store prints only imported 3, exit 0, no stderr"
+nrun list; nok "1: one" "2: two" "3: three" || fail "import AC5: list then shows the 3 texts with ids 1, 2, 3 in file order"
+[ "$(cat "$nf.lastid")" = 3 ] && [ "$(ls -A "$t/i5" | tr '\n' ' ')" = "notes notes.lastid " ] || fail "import AC5: the store holds only the notes file and a .lastid of 3"
+nfresh i5b; nrun add old1; nrun add old2; sed -n 1,2p "$nf" > "$t/i5b-old"
+irun "$t/i5.csv"; nok "imported 3" || fail "import AC5: a 3-note export into a store with 2 notes prints only imported 3, exit 0, no stderr"
+nrun list; nok "1: old1" "2: old2" "3: one" "4: two" "5: three" || fail "import AC5: into a store with 2 notes the new ids are 3, 4, 5"
+sed -n 1,2p "$nf" | cmp -s - "$t/i5b-old" || fail "import AC5: the 2 old notes are byte-for-byte unchanged"
+cmp -s "$t/i5.csv" "$t/i5-orig" || fail "import AC5: FILE is not changed by the import"
+i6() {
+  nfresh i6m; irun "$t/i6.csv"
+  xfail "not a notes export" 2 && [ -z "$(ls -A "$t/i6m")" ] || fail "import AC6: $1 prints only not a notes export, exit 2, and a missing store stays missing"
+  nfresh i6e; nrun add keep; nsnap i6-before; irun "$t/i6.csv"; nsnap i6-after
+  xfail "not a notes export" 2 && cmp -s "$t/i6-before" "$t/i6-after" || fail "import AC6: $1 prints only not a notes export, exit 2, and leaves the store byte-for-byte unchanged"
+}
+: > "$t/i6.csv"; i6 "an empty file"
+printf 'text,id\n1,one\n' > "$t/i6.csv"; i6 "a first line text,id"
+printf '1,one\n2,two\n' > "$t/i6.csv"; i6 "a first line that is a data row"
+printf '1,one' > "$t/i6.csv"; i6 "a single data row without a newline"
+printf 'id,text \n1,one\n' > "$t/i6.csv"; i6 "a first line id,text with a trailing space"
+printf ' id,text\n1,one\n' > "$t/i6.csv"; i6 "a first line id,text with a leading space"
+printf 'ID,TEXT\n1,one\n' > "$t/i6.csv"; i6 "a first line ID,TEXT"
+printf 'id,text\r\n1,one\r\n' > "$t/i6.csv"; i6 "a CRLF first line"
+printf 'id,text,x\n1,one\n' > "$t/i6.csv"; i6 "a first line id,text,x"
+printf '"id","text"\n1,one\n' > "$t/i6.csv"; i6 'a quoted first line "id","text"'
+printf '\nid,text\n1,one\n' > "$t/i6.csv"; i6 "an empty first line before id,text"
+i7() {
+  nfresh i7m; irun "$2"
+  xfail "no such file" 2 && [ -z "$(ls -A "$t/i7m")" ] || fail "import AC7: $1 prints only no such file, exit 2, and a missing store stays missing"
+  nfresh i7e; nrun add keep; nsnap i7-before; irun "$2"; nsnap i7-after
+  xfail "no such file" 2 && cmp -s "$t/i7-before" "$t/i7-after" || fail "import AC7: $1 prints only no such file, exit 2, and leaves the store unchanged"
+}
+i7 "a FILE that does not exist" "$t/i7-missing.csv"
+mkdir "$t/i7dir"; printf 'id,text\n1,one\n' > "$t/i7dir/a.csv"
+i7 "a directory as FILE" "$t/i7dir"
+ln -s i7-missing.csv "$t/i7-dangling"
+i7 "a dangling symlink as FILE" "$t/i7-dangling"
+i7 "an empty FILE argument" ""
+mkdir "$t/i7w"; nfresh i7s
+(cd "$t/i7w" && NOTES_FILE="$nf" sh "$ish" -) < "$t/i7dir/a.csv" > "$t/out" 2> "$t/err"; rc=$?
+xfail "no such file" 2 && [ -z "$(ls -A "$t/i7s")" ] || fail "import AC7: FILE - with no file named - prints only no such file and never reads stdin"
+ln -s i7dir/a.csv "$t/i7-link"; nfresh i7l
+irun "$t/i7-link"; nok "imported 1" || fail "import AC7: a symlink to a readable CSV is imported"
+# A file without read permission is readable for root, so that case is checked only for other users.
+if [ "$(id -u)" != 0 ]; then
+  cp "$t/i7dir/a.csv" "$t/i7-unreadable.csv"; chmod a-r "$t/i7-unreadable.csv"
+  i7 "a FILE that cannot be read" "$t/i7-unreadable.csv"
+  chmod u+r "$t/i7-unreadable.csv"
+fi
+nfresh i8; printf '%s\n' 'id,text' '2,"a, b"' '3,"say ""hi"""' > "$t/i8.csv"
+irun "$t/i8.csv"; nok "imported 2" || fail "import AC8: a CSV with 2,\"a, b\" and 3,\"say \"\"hi\"\"\" prints imported 2"
+nrun list; nok "1: a, b" '2: say "hi"' || fail "import AC8: the quoted fields import as the notes a, b and say \"hi\""
+nfresh i8b; printf '%s\n' 'id,text' '1,"""x"", y"' '2,""""' '3,"a""""b"' > "$t/i8.csv"
+irun "$t/i8.csv"; nok "imported 3" || fail "import AC8: quoted fields with a comma and quotes, only a quote, or two quotes in a row print imported 3"
+nrun list; nok '1: "x", y' '2: "' '3: a""b' || fail "import AC8: every doubled quote inside a quoted field becomes one quote"
+nfresh i9
+irun "$t/i5.csv"; nok "imported 3" || fail "import AC9: the first import of the 3-note file prints imported 3"
+irun "$t/i5.csv"; nok "imported 3" || fail "import AC9: the second import of the same file prints imported 3 again"
+nrun count; nok 6 || fail "import AC9: after two imports of a 3-note file count prints 6"
+nrun list; nok "1: one" "2: two" "3: three" "4: one" "5: two" "6: three" || fail "import AC9: the texts appear twice in file order with ids 1-6"
+printf 'id,text\n1,one\n' > "$t/i12.csv"
+i12() {
+  nfresh i12m; irun "$@"
+  xfail "usage: import.sh FILE" 2 && [ -z "$(ls -A "$t/i12m")" ] || fail "import AC12: $# arguments ($*) print only the usage line, exit 2, and a missing store stays missing"
+  nfresh i12e; nrun add keep; nsnap i12-before; irun "$@"; nsnap i12-after
+  xfail "usage: import.sh FILE" 2 && cmp -s "$t/i12-before" "$t/i12-after" || fail "import AC12: $# arguments ($*) print only the usage line, exit 2, and leave the store unchanged"
+}
+i12; i12 "$t/i12.csv" "$t/i12.csv"; i12 "$t/i12.csv" extra; i12 "$t/i12-missing.csv" extra; i12 a b c; i12 "" ""
+for h in "with" "without"; do
+  if [ "$h" = with ]; then printf 'id,text\n'; else printf 'id,text'; fi > "$t/i13.csv"
+  nfresh i13m; irun "$t/i13.csv"
+  nok "imported 0" && [ -z "$(ls -A "$t/i13m")" ] || fail "import AC13: a CSV with only the header, $h a trailing newline, prints imported 0, exit 0, and a missing store stays missing"
+  nfresh i13e; nrun add keep; nsnap i13-before; irun "$t/i13.csv"; nsnap i13-after
+  nok "imported 0" && cmp -s "$t/i13-before" "$t/i13-after" || fail "import AC13: a CSV with only the header, $h a trailing newline, prints imported 0 and leaves the store unchanged"
+done
+nfresh i13a; printf 'id,text\n1,x' > "$t/i13.csv"
+irun "$t/i13.csv"; nok "imported 1" || fail "import AC13: a last row without a trailing newline is imported, imported 1"
+nrun list; nok "1: x" || fail "import AC13: the last row without a trailing newline is the note 1: x"
+nfresh i13b; printf 'id,text\n1,x\n\n2, \n3,y\n' > "$t/i13.csv"
+irun "$t/i13.csv"; nok "imported 2" || fail "import AC13: a blank-text row and an empty line are skipped and not counted, imported 2"
+nrun list; nok "1: x" "2: y" || fail "import AC13: the skipped rows add no note and use no id, the notes are 1: x and 2: y"
+nfresh i13c; printf 'id,text\n1,\n2,\t\n3, \t \n4,"  "\n5,x\n\n\n6,\t' > "$t/i13.csv"
+irun "$t/i13.csv"; nok "imported 1" || fail "import AC13: empty, tab-only, mixed blank and quoted blank texts, repeated empty lines and a blank last row are skipped, imported 1"
+nrun list; nok "1: x" || fail "import AC13: only the one non-blank row is stored, as 1: x"
+nfresh i14a
+for n in -n 'a\b %s' 'x: y' 'a, b' 'say "hi"' ' lead and trail ' 'héllo ✓'; do nrun add "$n"; done
+nrun list; cp "$t/out" "$t/i14-list"
+printf '%s\n' "1: -n" '2: a\b %s' "3: x: y" "4: a, b" '5: say "hi"' "6:  lead and trail " "7: héllo ✓" | cmp -s - "$t/i14-list" || fail "import AC14: the source store holds the 7 texts"
+mkdir "$t/i14f"; NOTES_FILE="$nf" sh "$xsh" "$t/i14f/round.csv" > /dev/null; cp "$t/i14f/round.csv" "$t/i14-csv"
+nfresh i14b; mkdir "$t/i14w" "$t/i14tmp"; echo keep > "$t/i14w/keep"
+(cd "$t/i14w" && TMPDIR="$t/i14tmp" NOTES_FILE="$nf" sh "$ish" "$t/i14f/round.csv") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+nok "imported 7" || fail "import AC14: the round-trip CSV prints imported 7, exit 0, no stderr"
+nrun list; cmp -s "$t/out" "$t/i14-list" || fail "import AC14: list reads back the 7 texts unchanged, in the same order, with ids 1..7"
+cmp -s "$t/i14f/round.csv" "$t/i14-csv" && [ "$(ls -A "$t/i14f")" = round.csv ] || fail "import AC14: FILE and its dir are left byte-for-byte unchanged"
+[ "$(ls -A "$t/i14b" | tr '\n' ' ')" = "notes notes.lastid " ] && [ "$(ls -A "$t/i14w")" = keep ] && [ "$(cat "$t/i14w/keep")" = keep ] && [ -z "$(ls -A "$t/i14tmp")" ] ||
+  fail "import AC14: the import writes only the notes file and .lastid in the NOTES_FILE dir, nothing in the current dir or TMPDIR"
+nrun add z; nok 8 || fail "import AC14: after the import notes.sh add z prints 8"
+mkdir -p "$t/i17/store"; nf="$t/i17/store"
+printf 'id,text\n1,one\n2,two\n3,three\n' > "$t/i17.csv"; cp "$t/i17.csv" "$t/i17-orig"
+irun "$t/i17.csv"
+xfail "import failed" 1 && cmp -s "$t/i17.csv" "$t/i17-orig" || fail "import AC17: NOTES_FILE set to a directory prints only import failed, exit 1, and leaves FILE unchanged"
+mkdir "$t/i18"
+(cd "$t/i18" && NOTES_FILE= sh "$ish" "$t/i5.csv") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+nok "imported 3" || fail "import AC18: NOTES_FILE empty, import.sh run in an empty dir prints imported 3"
+printf '%s\n' "1: one" "2: two" "3: three" | cmp -s - "$t/i18/notes.txt" && [ "$(ls -A "$t/i18" | tr '\n' ' ')" = "notes.txt notes.txt.lastid " ] ||
+  fail "import AC18: NOTES_FILE empty, ./notes.txt of the current dir holds the imported notes"
+(cd "$t/i18" && NOTES_FILE= sh "$xsh") > "$t/out" 2> "$t/err"; rc=$?
+nok "id,text" "1,one" "2,two" "3,three" || fail "import AC18: NOTES_FILE empty, export.sh then prints the imported notes"
+mkdir "$t/i18u"
+(unset NOTES_FILE; cd "$t/i18u" && sh "$ish" "$t/i5.csv") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+nok "imported 3" && printf '%s\n' "1: one" "2: two" "3: three" | cmp -s - "$t/i18u/notes.txt" || fail "import AC18: NOTES_FILE unset imports into ./notes.txt of the current dir, like empty"
+mkdir "$t/ip2w"; echo keep > "$t/ip2w/zz"
+printf '%s\n' 'id,text' '1,$(touch pwned)' '2,*' '3,a\b' '4,-n' "5,tab${tab}inside" '6,  two lead and two trail  ' > "$t/ip2.csv"
+printf '%s\n' '1: $(touch pwned)' '2: *' '3: a\b' '4: -n' "5: tab${tab}inside" '6:   two lead and two trail  ' > "$t/ip2-want"
+for l in C.UTF-8 C; do
+  nfresh "ip2-$l"
+  (cd "$t/ip2w" && NOTES_FILE="$nf" LC_ALL=$l sh "$ish" "$t/ip2.csv") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+  nok "imported 6" || fail "import P2: the 6 rows print imported 6, exit 0, no stderr, under LC_ALL=$l"
+  nrun list; cmp -s "$t/out" "$t/ip2-want" || fail "import P2: list shows the 6 texts byte for byte, never interpreted, under LC_ALL=$l"
+done
+[ -z "$(find "$t" -name pwned)" ] && [ ! -e pwned ] && [ "$(ls -A "$t/ip2w")" = zz ] || fail "import P2: no file named pwned is created and the current dir is unchanged"
+printf 'id,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n' > "$t/ip2u.csv"
+printf '1: a\303(b\n2: é\377\n3: \342\202, x\n' > "$t/ip2u-want"
+for l in C.UTF-8 C; do
+  nfresh "ip2u-$l"
+  NOTES_FILE="$nf" LC_ALL=$l sh "$ish" "$t/ip2u.csv" > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+  nok "imported 3" || fail "import P2: texts with bytes that are not valid UTF-8 print imported 3, no stderr, under LC_ALL=$l"
+  nrun list; cmp -s "$t/out" "$t/ip2u-want" || fail "import P2: texts with bytes that are not valid UTF-8 are stored unchanged under LC_ALL=$l"
+done
+# The stub stands in for notes.sh next to the copy of import.sh: it logs each call, reads all of its stdin (so a call handed the CSV
+# would swallow the rows after it), fails the second call and hands the others to the real notes.sh. Decoys in the current dir and
+# on PATH record whether they ever ran.
+mkdir -p "$t/ip3/imp" "$t/ip3/cwd" "$t/ip3/bin"; cp "$ish" "$t/ip3/imp/import.sh"
+printf '%s\n' 'printf "%s %s\n" "$#" "$*" >> "$IP3_LOG"' 'cat > /dev/null' '[ "$(wc -l < "$IP3_LOG")" -eq 2 ] && exit 1' 'exec sh "$IP3_REAL" "$@"' > "$t/ip3/imp/notes.sh"
+printf '%s\n' ': > "$IP3_DECOY"' 'echo 1' > "$t/ip3/cwd/notes.sh"; cp "$t/ip3/cwd/notes.sh" "$t/ip3/bin/notes.sh"; chmod +x "$t/ip3/bin/notes.sh"
+printf 'id,text\n1,r1\n2,r2\n3,r3\n' > "$t/ip3.csv"; nfresh ip3s
+(cd "$t/ip3/cwd" && PATH="$t/ip3/bin:$PATH" IP3_LOG="$t/ip3/log" IP3_REAL="$notes" IP3_DECOY="$t/ip3/decoy-ran" NOTES_FILE="$nf" sh "$t/ip3/imp/import.sh" "$t/ip3.csv") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+xfail "import failed" 1 || fail "import P3: a failed second add prints only import failed, exit 1, nothing on stdout"
+printf '%s\n' "2 add r1" "2 add r2" | cmp -s - "$t/ip3/log" && [ ! -e "$t/ip3/decoy-ran" ] ||
+  fail "import P3: notes.sh next to import.sh gets exactly 2 calls, one argument per text and never the CSV on stdin, row 3 is never tried, and no notes.sh from PATH or the current dir runs"
+nrun list; nok "1: r1" || fail "import P3: row 1, added before the failure, stays"
+md4="$t/ip4/my dir"; mkdir -p "$md4" "$t/ip4/w" "$t/ip4/cdp/my dir" "$t/ip4/-d"
+cp "$ish" "$notes" "$md4/"; cp "$ish" "$notes" "$t/ip4/-d/"
+printf '%s\n' ': > "$IP4_DECOY"' 'echo 1' > "$t/ip4/cdp/my dir/notes.sh"
+printf 'id,text\n1,p4\n' > "$t/ip4/ip4.csv"
+ip4() {
+  label=$1; shift; nfresh ip4s
+  (cd "$t/ip4" && IP4_DECOY="$t/ip4/decoy-ran" NOTES_FILE="$nf" "$@") > "$t/out" 2> "$t/err" < /dev/null; rc=$?
+  nok "imported 1" && [ ! -e "$t/ip4/decoy-ran" ] || fail "import P4: $label prints imported 1"
+  nrun list; nok "1: p4" || fail "import P4: $label stores the note through the notes.sh next to import.sh"
+}
+ip4 "run by absolute path from another dir" sh -c 'cd w && sh "$1" "$2"' sh "$md4/import.sh" "$t/ip4/ip4.csv"
+ip4 "run by a relative path through a dir with a space" sh "my dir/import.sh" ip4.csv
+ip4 "run with CDPATH set to a dir that holds another my dir" env CDPATH="$t/ip4/cdp" sh "my dir/import.sh" ip4.csv
+ip4 "run by a relative path through a dir named -d" sh -- -d/import.sh ip4.csv
+ip4 "run from its own dir as sh import.sh" sh -c 'cd "my dir" && sh import.sh ../ip4.csv'
+nfresh ip5; nrun add a; nrun add b; nrun add c; nrun del 3
+printf 'id,text\n9,d\n' > "$t/ip5.csv"
+irun "$t/ip5.csv"; nok "imported 1" || fail "import P5: a 1-row CSV after del 3 prints imported 1"
+nrun list; nok "1: a" "2: b" "4: d" || fail "import P5: after add a, b, c and del 3 the imported note gets id 4, the deleted id is never reused"
+nfresh ip6; printf '%s\n' 'id,text' '1,"x"' '2,""' 'abc,y' ',z' '"7",w' > "$t/ip6.csv"
+irun "$t/ip6.csv"; nok "imported 4" || fail "import P6: 1,\"x\", 2,\"\", abc,y, ,z and \"7\",w print imported 4"
+nrun list; nok "1: x" "2: y" "3: z" "4: w" || fail "import P6: a needlessly quoted field imports unquoted, a quoted empty field is skipped, and the id column is ignored whatever it holds"
+[ "$had_root_notes" = yes ] || [ ! -e notes.txt ] || fail "notes P6: the import checks create no notes.txt in the repo root"
 echo ok
