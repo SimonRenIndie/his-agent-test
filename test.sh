@@ -89,7 +89,7 @@ nrun count; nok 0 || fail "notes P5: count on a missing notes file prints 0"
 : > "$nf"
 nrun list; nok "no notes" || fail "notes P5: list on an empty notes file prints no notes"
 nrun count; nok 0 || fail "notes P5: count on an empty notes file prints 0"
-printf '%s\n' "usage: notes.sh add|list|del|search|count" > "$t/nusage"
+printf '%s\n' "usage: notes.sh add|list|del|search|count|clear" > "$t/nusage"
 nbad() {
   label=$1; shift; rm -rf "$t/n8"; mkdir "$t/n8"; nf="$t/n8/notes"; nrun "$@"
   [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/nusage" && [ "$rc" = 2 ] && [ -z "$(ls -A "$t/n8")" ] || fail "notes AC8: $label prints only the usage line, exit 2, stores nothing"
@@ -266,8 +266,32 @@ for s in new old; do
   cmp -s "$t/p3-before" "$t/p3-after" || fail "notes P3: a usage error on a $s store stores nothing"
 done
 nfresh p3b; nrun del; nnosuch || fail "notes P3: a bare del prints no such note"
-[ "$(sed -n 2p notes.sh)" = "# Keeps one-line notes with numbered ids: notes.sh add <text>... | list | del <id> | search <word> | count; stored in \$NOTES_FILE (default ./notes.txt)." ] || fail "notes P4: line 2 of notes.sh is unchanged"
+[ "$(sed -n 2p notes.sh)" = "# Keeps one-line notes with numbered ids: notes.sh add <text>... | list | del <id> | search <word> | count | clear; stored in \$NOTES_FILE (default ./notes.txt)." ] || fail "clear AC5: line 2 of notes.sh names clear and is otherwise unchanged"
 nfresh p4; nrun; cmp -s "$t/err" "$t/nusage" || fail "notes P4: the usage line text is unchanged"
+# notes.sh clear
+nfresh c1; nrun add one; nrun add two; nrun add three
+nrun clear; nok "cleared 3" || fail "clear AC1: clear prints cleared 3 for 3 notes, exit 0, no stderr"
+nrun list; nok "no notes" || fail "clear AC1: list after clear prints no notes"
+nrun count; nok 0 || fail "clear AC1: count after clear prints 0"
+[ -f "$nf" ] && [ ! -s "$nf" ] || fail "clear AC1: with notes present clear leaves the notes file in place, emptied"
+nrun clear; nok "cleared 0" || fail "clear AC1: clear on an empty notes file prints cleared 0"
+nfresh c2; nrun add a; nrun add b; nrun add c; cp "$nf.lastid" "$t/c2-last"
+nrun clear; nok "cleared 3" || fail "clear AC2: clear of 3 notes prints cleared 3"
+cmp -s "$nf.lastid" "$t/c2-last" || fail "clear AC2: clear leaves .lastid exactly as it was"
+nrun add x; nok 4 || fail "clear AC2: after 3 adds and a clear the next add prints 4, not 1"
+nfresh c3; nrun add one; nrun add two; nsnap c3-before; cp "$nf.lastid" "$t/c3-last"
+nrun clear extra
+[ ! -s "$t/out" ] && cmp -s "$t/err" "$t/nusage" && [ "$rc" = 2 ] || fail "clear AC3: clear extra prints only the usage line on stderr, exit 2"
+nsnap c3-after
+cmp -s "$t/c3-before" "$t/c3-after" && cmp -s "$nf.lastid" "$t/c3-last" && [ "$(cat "$nf")" = "$(printf '1: one\n2: two')" ] || fail "clear AC3: clear extra deletes nothing"
+nfresh c4; nrun clear; nok "cleared 0" || fail "clear AC4: clear with no notes file prints cleared 0, exit 0, no stderr"
+[ -z "$(ls -A "$t/c4")" ] || fail "clear AC4: clear with no notes file creates neither the notes file nor .lastid"
+# A read-only notes file is writable for root, so that case is checked only for other users.
+if [ "$(id -u)" != 0 ]; then
+  nfresh c5; nrun add one; chmod a-w "$nf"
+  nrun clear; [ ! -s "$t/out" ] && [ -s "$t/err" ] && [ "$rc" = 1 ] && [ "$(cat "$nf")" = "1: one" ] || fail "clear AC1: clear on a notes file that cannot be emptied prints nothing on stdout, an error on stderr, exit 1"
+  chmod u+w "$nf"
+fi
 # menu.sh
 menu="$PWD/menu.sh"
 mrun() { "$@" > "$t/out" 2> "$t/err"; rc=$?; }
