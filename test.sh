@@ -166,6 +166,10 @@ nfresh d4c
 i=1; while [ "$i" -le 12 ]; do nrun add "n$i"; i=$((i + 1)); done
 nrun del 1
 nrun list; nok "2: n2" "3: n3" "4: n4" "5: n5" "6: n6" "7: n7" "8: n8" "9: n9" "10: n10" "11: n11" "12: n12" || fail "notes AC4: del 1 among 12 notes leaves notes 10 to 12"
+nsnap d4c-before
+nrun del 1; nnosuch || fail "notes AC5: a second del 1 prints no such note while notes 10 to 12 exist"
+nsnap d4c-after
+cmp -s "$t/d4c-before" "$t/d4c-after" || fail "notes AC5: a second del 1 leaves notes 10 to 12 unchanged"
 nfresh d5
 nrun add a; nrun add b; nrun add c; nrun del 2
 nsnap d5-before
