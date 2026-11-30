@@ -25,5 +25,28 @@ count)
   [ "$#" -eq 0 ] || usage
   if [ -f "$file" ]; then awk 'END { print NR }' < "$file"; else echo 0; fi
   ;;
+del)
+  [ "$#" -le 1 ] || usage
+  nosuch() { echo "no such note" >&2; exit 2; }
+  # Only the plain decimal form of an id is accepted, so 01, 0, +1 or " 1" never match.
+  case ${1-} in ''|0*|*[!0-9]*) nosuch ;; esac
+  [ -f "$file" ] && id=$1 awk 'index($0, ENVIRON["id"] ": ") == 1 { found = 1 } END { exit !found }' < "$file" || nosuch
+  # Write the remaining notes next to the notes file, then mv it over, so an interrupted del never leaves a half-written file.
+  tmp=$file.tmp.$$
+  trap 'rm -f "$tmp"' EXIT
+  trap 'exit 1' HUP INT TERM
+  (set -C; id=$1 awk 'index($0, ENVIRON["id"] ": ") != 1' < "$file" > "$tmp") || exit 1
+  mv -f "$tmp" "$file" || exit 1
+  echo "deleted $1"
+  ;;
+search)
+  text=$(printf '%s' "$*" | tr '\n' ' ')
+  case $text in *[!" 	"]*) ;; *) usage ;; esac
+  # Literal, ASCII case-insensitive substring match on the note text only, never the id.
+  [ -f "$file" ] && q=$text LC_ALL=C awk '
+    { t = substr($0, index($0, ": ") + 2) }
+    index(tolower(t), tolower(ENVIRON["q"])) { print; n++ }
+    END { exit !n }' < "$file" || echo "no match"
+  ;;
 *) usage ;;
 esac
