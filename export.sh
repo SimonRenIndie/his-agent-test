@@ -10,10 +10,13 @@ nl='
 '
 # Prints the physical path a write to $1 lands on: symlinks are followed link by link (at most 40, the Linux limit), even to a
 # target that does not exist yet, then the directory is resolved with pwd -P. Fails when that directory does not exist.
+# Command substitution drops trailing newlines, which a file name may end in, so every captured value carries a "." sentinel:
+# the inner ones are stripped, the printed path keeps it (callers only compare two such paths).
 where() {
   f=$1 hops=0
   while [ -h "$f" ] && [ "$hops" -lt 40 ]; do
-    to=$(readlink -- "$f") || return 1
+    to=$(readlink -- "$f" && echo .) || return 1
+    to=${to%"$nl."}
     case $to in /*) ;; *) case $f in */*) to=${f%/*}/$to ;; esac ;; esac
     f=$to hops=$((hops + 1))
   done
@@ -21,8 +24,9 @@ where() {
     */*) dir=${f%/*} base=${f##*/} ;;
     *) dir=. base=$f ;;
   esac
-  dir=$(CDPATH= cd -P -- "${dir:-/}" 2>/dev/null && pwd -P) || return 1
-  printf '%s/%s' "$dir" "$base"
+  dir=$(CDPATH= cd -P -- "${dir:-/}" 2>/dev/null && pwd -P && echo .) || return 1
+  dir=${dir%"$nl."}
+  printf '%s/%s.' "$dir" "$base"
 }
 if [ "$#" -eq 1 ]; then
   out=$1

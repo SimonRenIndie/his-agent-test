@@ -431,6 +431,27 @@ mkdir "$t/xp3t"; ln -s real-notes "$t/xp3t/notes"; nf="$t/xp3t/notes"
 xrun "$t/xp3t/real-notes"; xstore && [ ! -e "$t/xp3t/real-notes" ] || fail "export P3: FILE that is the missing target of a NOTES_FILE symlink is refused"
 mkdir "$t/xp3o"; ln -s elsewhere.csv "$t/xp3o/other.csv"
 xin "$t/xp3o" other.csv; nok "exported 0" && cmp -s "$t/xp3o/elsewhere.csv" "$t/x4-want0" && [ ! -e "$t/xp3o/notes.txt" ] || fail "export P3: FILE that is a dangling symlink to a path other than the store is written through it as in AC4"
+mkdir "$t/xp3a"; ln -s "$t/xp3a/notes.txt" "$t/xp3a/abs.csv"
+for f in ./abs.csv "$t/xp3a/abs.csv"; do
+  xin "$t/xp3a" "$f"; xstore && [ "$(ls -A "$t/xp3a")" = abs.csv ] || fail "export P3: FILE $f, a symlink with an absolute target to the missing store, is refused and creates nothing"
+done
+mkdir -p "$t/xp3r/deep/real"; ln -s deep/real "$t/xp3r/link"; ln -s ../notes.txt "$t/xp3r/deep/real/x.csv"
+nf=deep/notes.txt; xcd "$t/xp3r" link/x.csv
+xstore && [ ! -e "$t/xp3r/deep/notes.txt" ] && [ ! -e "$t/xp3r/notes.txt" ] || fail "export P3: FILE link/x.csv, a ../ symlink reached through a symlinked dir, to the missing store deep/notes.txt is refused"
+mkdir "$t/x15nl"
+(unset NOTES_FILE; cd "$t/x15nl" && sh "$notes" add one && sh "$notes" add two) > /dev/null
+cp "$t/x15nl/notes.txt" "$t/x15nl-store"; cp "$t/x15nl/notes.txt.lastid" "$t/x15nl-last"
+for f in "notes.txt$nl" "notes.txt.lastid$nl"; do
+  xin "$t/x15nl" "$f"
+  nok "exported 2" && cmp -s "$t/x15nl/$f" "$t/x15-want" && cmp -s "$t/x15nl/notes.txt" "$t/x15nl-store" && cmp -s "$t/x15nl/notes.txt.lastid" "$t/x15nl-last" ||
+    fail "export AC15: FILE named like a store file plus a trailing newline, a different path next to the store, is written as in AC4"
+done
+mkdir "$t/xp3n"
+xin "$t/xp3n" "notes.txt$nl"; nok "exported 0" && cmp -s "$t/xp3n/notes.txt$nl" "$t/x4-want0" && [ ! -e "$t/xp3n/notes.txt" ] || fail "export P3: FILE notes.txt plus a trailing newline before the store exists is written as in AC4"
+mkdir "$t/xp3k"; ln -s "notes.txt$nl" "$t/xp3k/nl.csv"
+xin "$t/xp3k" nl.csv; nok "exported 0" && cmp -s "$t/xp3k/notes.txt$nl" "$t/x4-want0" && [ ! -e "$t/xp3k/notes.txt" ] || fail "export P3: FILE that is a symlink to notes.txt plus a trailing newline is written through it as in AC4"
+mkdir "$t/xp3m" "$t/xp3m/d" "$t/xp3m/d$nl"; nf="$t/xp3m/d/notes"
+xrun "$t/xp3m/d$nl/notes"; nok "exported 0" && cmp -s "$t/xp3m/d$nl/notes" "$t/x4-want0" && [ -z "$(ls -A "$t/xp3m/d")" ] || fail "export P3: FILE in a dir named like the store's dir plus a trailing newline is written as in AC4"
 nfresh x16; nrun add one; mkdir -p "$t/x16o/adir"
 nsnap x16-before
 xrun "$t/x16o/nodir/out.csv"; nsnap x16-after
