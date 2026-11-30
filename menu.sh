@@ -3,7 +3,7 @@
 # Byte-order sorting and byte-for-byte output, whatever the caller's locale.
 LC_ALL=C
 export LC_ALL
-cd -- "$(dirname -- "$0")" || exit 1
+CDPATH= cd -- "$(dirname -- "$0")" || exit 1
 tab=$(printf '\t')
 for f in *.sh; do
   [ "$f" = test.sh ] && continue

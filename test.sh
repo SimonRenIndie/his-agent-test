@@ -145,15 +145,18 @@ cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu A
 grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
 mrun sh -c 'cd / && sh "$1"' sh "$menu"
 cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
+mkdir -p "$t/mcd/sub" "$t/cdp/sub"; md="$t/mcd/sub"; cp "$menu" "$md/menu.sh"; mscript a.sh "# a"; printf '#!/bin/sh\n# decoy\n' > "$t/cdp/sub/decoy.sh"
+mrun sh -c 'cd "$1" && CDPATH="$2" sh sub/menu.sh' sh "$t/mcd" "$t/cdp"
+mok "a.sh - a" "menu.sh - $(mdesc "$menu")" || fail "menu AC9: reads the directory containing menu.sh even when CDPATH is set"
 mfix m9; mscript a.sh "# a"; mscript B.sh "# B"; mscript _x.sh "# x"
 mrun sh "$md/menu.sh"; mok "B.sh - B" "_x.sh - x" "a.sh - a" "$mline" || fail "menu AC9: names are sorted in byte order"
 mfix m10
 mscript n1.sh "echo hi"; mscript n2.sh "#"; printf '#!/bin/sh\n' > "$md/n3.sh"; mscript n4.sh " # x"
-mscript n5.sh "#  $tab "; : > "$md/n6.sh"; mscript n7.sh "#${tab}foo  bar"; mscript n8.sh "##x"
+mscript n5.sh "#  $tab "; : > "$md/n6.sh"; mscript n7.sh "#${tab}foo  bar $tab"; mscript n8.sh "##x"
 printf '#!/bin/sh' > "$md/n9.sh"
 mrun sh "$md/menu.sh"
 mok "$mline" "n1.sh - (no description)" "n2.sh - (no description)" "n3.sh - (no description)" "n4.sh - (no description)" \
-  "n5.sh - (no description)" "n6.sh - (no description)" "n7.sh - foo  bar" "n8.sh - #x" "n9.sh - (no description)" ||
+  "n5.sh - (no description)" "n6.sh - (no description)" "n7.sh - foo  bar $tab" "n8.sh - #x" "n9.sh - (no description)" ||
   fail "menu AC10: a line 2 that is missing, not a comment, only # or only # and blanks shows (no description); otherwise the text after # and blanks is printed as it is"
 [ "$(sed -n 1p menu.sh)" = "#!/bin/sh" ] && [ "$(sed -n 1p notes.sh)" = "#!/bin/sh" ] || fail "menu AC15: menu.sh and notes.sh have #!/bin/sh on line 1"
 [ -n "$(mdesc menu.sh)" ] && [ -n "$(mdesc notes.sh)" ] && [ "$(sed -n 2p menu.sh | cut -c1)" = "#" ] && [ "$(sed -n 2p notes.sh | cut -c1)" = "#" ] || fail "menu AC15: menu.sh and notes.sh have a # description on line 2"
