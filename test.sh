@@ -593,6 +593,9 @@ printf 'id,text\r\n1,one\r\n' > "$t/i6.csv"; i6 "a CRLF first line"
 printf 'id,text,x\n1,one\n' > "$t/i6.csv"; i6 "a first line id,text,x"
 printf '"id","text"\n1,one\n' > "$t/i6.csv"; i6 'a quoted first line "id","text"'
 printf '\nid,text\n1,one\n' > "$t/i6.csv"; i6 "an empty first line before id,text"
+mkdir "$t/i6s"; (cd "$t/i6s" && NOTES_FILE= sh "$notes" add one > /dev/null); dsnap "$t/i6s" i6s-before
+(cd "$t/i6s" && NOTES_FILE= sh "$ish" notes.txt) > "$t/out" 2> "$t/err" < /dev/null; rc=$?; dsnap "$t/i6s" i6s-after
+xfail "not a notes export" 2 && cmp -s "$t/i6s-before" "$t/i6s-after" || fail "import AC6: the notes file itself as FILE prints only not a notes export, exit 2, store unchanged"
 i7() {
   nfresh i7m; irun "$2"
   xfail "no such file" 2 && [ -z "$(ls -A "$t/i7m")" ] || fail "import AC7: $1 prints only no such file, exit 2, and a missing store stays missing"
@@ -664,6 +667,24 @@ cmp -s "$t/i14f/round.csv" "$t/i14-csv" && [ "$(ls -A "$t/i14f")" = round.csv ] 
 [ "$(ls -A "$t/i14b" | tr '\n' ' ')" = "notes notes.lastid " ] && [ "$(ls -A "$t/i14w")" = keep ] && [ "$(cat "$t/i14w/keep")" = keep ] && [ -z "$(ls -A "$t/i14tmp")" ] ||
   fail "import AC14: the import writes only the notes file and .lastid in the NOTES_FILE dir, nothing in the current dir or TMPDIR"
 nrun add z; nok 8 || fail "import AC14: after the import notes.sh add z prints 8"
+# A watchdog stops import.sh after 10 seconds, so an import that keeps reading back the notes it adds to FILE fails the check
+# instead of stalling the run.
+iwatch() {
+  wd=$1; shift
+  (cd "$wd" && NOTES_FILE="$nf" sh "$ish" "$@") > "$t/out" 2> "$t/err" < /dev/null & ipid=$!
+  (sleep 10; xkill "$ipid") > /dev/null 2>&1 & wpid=$!
+  wait "$ipid"; rc=$?; kill "$wpid" 2> /dev/null
+}
+mkdir "$t/i14s"; cp "$t/i5.csv" "$t/i14s/data.csv"; cp "$t/i5.csv" "$t/i14s/data.csv.lastid"; cp "$t/i5.csv" "$t/i14s/notes.txt"
+ln -s data.csv "$t/i14s/alias.csv"; ln "$t/i14s/data.csv" "$t/i14s/hard.csv"
+dsnap "$t/i14s" i14s-before
+for c in "data.csv:data.csv" "data.csv:$t/i14s/data.csv" "$t/i14s/data.csv:./data.csv" "data.csv:alias.csv" "data.csv:hard.csv" "data.csv:data.csv.lastid" ":notes.txt"; do
+  nf=${c%%:*}; iwatch "$t/i14s" "${c#*:}"; dsnap "$t/i14s" i14s-after
+  xstore && cmp -s "$t/i14s-before" "$t/i14s-after" ||
+    fail "import AC14: FILE ${c#*:} with NOTES_FILE=$nf, the notes file or its .lastid, prints only FILE is the notes store, exit 2, within 10 seconds, and is left unchanged"
+done
+mkdir "$t/i14n"; cp "$t/i5.csv" "$t/i14n/data.csv"; nf="$t/i14s/other/data.csv"; mkdir "$t/i14s/other"
+iwatch "$t/i14n" data.csv; nok "imported 3" && cmp -s "$t/i14n/data.csv" "$t/i5.csv" || fail "import AC14: FILE that only shares the store's name in another dir is imported and left unchanged"
 mkdir -p "$t/i17/store"; nf="$t/i17/store"
 printf 'id,text\n1,one\n2,two\n3,three\n' > "$t/i17.csv"; cp "$t/i17.csv" "$t/i17-orig"
 irun "$t/i17.csv"
@@ -688,12 +709,12 @@ for l in C.UTF-8 C; do
   nrun list; cmp -s "$t/out" "$t/ip2-want" || fail "import P2: list shows the 6 texts byte for byte, never interpreted, under LC_ALL=$l"
 done
 [ -z "$(find "$t" -name pwned)" ] && [ ! -e pwned ] && [ "$(ls -A "$t/ip2w")" = zz ] || fail "import P2: no file named pwned is created and the current dir is unchanged"
-printf 'id,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n' > "$t/ip2u.csv"
-printf '1: a\303(b\n2: é\377\n3: \342\202, x\n' > "$t/ip2u-want"
+printf 'id,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n4,a\303\n5,\342\202\n6,x\n' > "$t/ip2u.csv"
+printf '1: a\303(b\n2: é\377\n3: \342\202, x\n4: a\303\n5: \342\202\n6: x\n' > "$t/ip2u-want"
 for l in C.UTF-8 C; do
   nfresh "ip2u-$l"
   NOTES_FILE="$nf" LC_ALL=$l sh "$ish" "$t/ip2u.csv" > "$t/out" 2> "$t/err" < /dev/null; rc=$?
-  nok "imported 3" || fail "import P2: texts with bytes that are not valid UTF-8 print imported 3, no stderr, under LC_ALL=$l"
+  nok "imported 6" || fail "import P2: texts with bytes that are not valid UTF-8, also at the end of a row, print imported 6, no stderr, under LC_ALL=$l"
   nrun list; cmp -s "$t/out" "$t/ip2u-want" || fail "import P2: texts with bytes that are not valid UTF-8 are stored unchanged under LC_ALL=$l"
 done
 # The stub stands in for notes.sh next to the copy of import.sh: it logs each call, reads all of its stdin (so a call handed the CSV
