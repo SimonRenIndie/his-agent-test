@@ -8,18 +8,26 @@ export LC_ALL
 file=${NOTES_FILE:-notes.txt}
 nl='
 '
-# Prints the physical path of the directory holding $1, a slash and $1's last name; fails when that directory does not exist.
+# Prints the physical path a write to $1 lands on: symlinks are followed link by link (at most 40, the Linux limit), even to a
+# target that does not exist yet, then the directory is resolved with pwd -P. Fails when that directory does not exist.
 where() {
-  case $1 in
-    */*) dir=${1%/*} base=${1##*/} ;;
-    *) dir=. base=$1 ;;
+  f=$1 hops=0
+  while [ -h "$f" ] && [ "$hops" -lt 40 ]; do
+    to=$(readlink -- "$f") || return 1
+    case $to in /*) ;; *) case $f in */*) to=${f%/*}/$to ;; esac ;; esac
+    f=$to hops=$((hops + 1))
+  done
+  case $f in
+    */*) dir=${f%/*} base=${f##*/} ;;
+    *) dir=. base=$f ;;
   esac
   dir=$(CDPATH= cd -P -- "${dir:-/}" 2>/dev/null && pwd -P) || return 1
   printf '%s/%s' "$dir" "$base"
 }
 if [ "$#" -eq 1 ]; then
   out=$1
-  # Export never writes the store. -ef only matches files that exist, so a store not created yet is matched by its physical path.
+  # Export never writes the store. -ef only matches files that exist (and catches hard links), so a store not created yet is matched by
+  # the physical path a write would land on.
   path=$(where "$out") || path=
   for s in "$file" "$file.lastid"; do
     if [ "$out" -ef "$s" ] || { [ -n "$path" ] && [ "$path" = "$(where "$s")" ]; }; then

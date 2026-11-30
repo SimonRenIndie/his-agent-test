@@ -385,7 +385,7 @@ for f in notes.txt ./notes.txt "$t/x15/notes.txt" "$t/x15/../x15/notes.txt" note
   xstore && cmp -s "$t/x15-before" "$t/x15-after" || fail "export AC15: FILE $f with the default store prints only FILE is the notes store, exit 2, store unchanged"
 done
 mkdir -p "$t/x15b/a"; nf="$t/x15b/a/notes"; nrun add one; nrun add two
-dsnap "$t/x15b/a" x15b-before
+dsnap "$t/x15b/a" x15b-before; cp "$t/x15b/a/notes" "$t/x15b-notes"
 for f in "$nf" "$nf.lastid" a/notes ./a/notes a/../a/notes.lastid; do
   xcd "$t/x15b" "$f"; dsnap "$t/x15b/a" x15b-after
   xstore && cmp -s "$t/x15b-before" "$t/x15b-after" || fail "export AC15: FILE $f with NOTES_FILE=$nf prints only FILE is the notes store, exit 2, store unchanged"
@@ -404,6 +404,12 @@ for f in "$t/x15l/alias.csv" "$t/x15l/hard.csv"; do
   xstore && cmp -s "$t/x15/notes.txt" "$t/x15-store" && cmp -s "$t/x15/notes.txt.lastid" "$t/x15-last" || fail "export AC15: FILE $f, a symlink or hard link to the store, is refused as the notes store"
 done
 nf="$t/x15b/a/notes"; xcd "$t/x15b" a/notes.csv; nok "exported 2" && cmp -s "$t/x15b/a/notes.csv" "$t/x15-want" || fail "export AC15: FILE a/notes.csv next to NOTES_FILE=a/notes is written as in AC4"
+mkdir "$t/x15n"; nf="$t/x15b/a/notes"
+for f in "$t/x15b/notes" "$t/x15b/notes.lastid" "$t/x15n/notes.txt"; do
+  xcd "$t/x15n" "$f"; nok "exported 2" && cmp -s "$f" "$t/x15-want" && cmp -s "$t/x15b/a/notes" "$t/x15b-notes" || fail "export AC15: FILE $f that only shares the store's name is written as in AC4"
+done
+mkdir "$t/x15m"; xin "$t/x15m" "$t/x15b/a/notes.txt"
+nok "exported 0" && cmp -s "$t/x15b/a/notes.txt" "$t/x4-want0" || fail "export AC15: FILE notes.txt in another dir than the default store is written as in AC4"
 mkdir "$t/xp3"
 for f in notes.txt ./notes.txt "$t/xp3/notes.txt" notes.txt.lastid; do
   xin "$t/xp3" "$f"; xstore && [ -z "$(ls -A "$t/xp3")" ] || fail "export P3: FILE $f before the default store exists is refused as the notes store and the dir stays empty"
@@ -415,6 +421,16 @@ for f in "$t/xp3l/link/notes" "$t/xp3l/link/notes.lastid"; do
 done
 nf="$t/xp3l/link/notes"; xcd "$t/xp3l" "$t/xp3l/real/notes"
 xstore && [ -z "$(ls -A "$t/xp3l/real")" ] || fail "export P3: FILE in the real dir of a NOTES_FILE given through a symlinked dir is refused"
+mkdir "$t/xp3s"; ln -s notes.txt "$t/xp3s/alias.csv"; ln -s alias.csv "$t/xp3s/chain.csv"
+for f in alias.csv chain.csv; do
+  xin "$t/xp3s" "$f"; xstore && [ "$(ls -A "$t/xp3s" | tr '\n' ' ')" = "alias.csv chain.csv " ] || fail "export P3: FILE $f, a symlink leading to the missing store, is refused and creates nothing"
+done
+nfresh xp3d; nrun add one; rm "$nf.lastid"; cp "$nf" "$t/xp3d-notes"; ln -s ../xp3d/notes.lastid "$t/xp3l/last.csv"
+xrun "$t/xp3l/last.csv"; xstore && [ ! -e "$nf.lastid" ] && cmp -s "$nf" "$t/xp3d-notes" || fail "export P3: FILE that is a symlink to the missing .lastid is refused and .lastid stays missing"
+mkdir "$t/xp3t"; ln -s real-notes "$t/xp3t/notes"; nf="$t/xp3t/notes"
+xrun "$t/xp3t/real-notes"; xstore && [ ! -e "$t/xp3t/real-notes" ] || fail "export P3: FILE that is the missing target of a NOTES_FILE symlink is refused"
+mkdir "$t/xp3o"; ln -s elsewhere.csv "$t/xp3o/other.csv"
+xin "$t/xp3o" other.csv; nok "exported 0" && cmp -s "$t/xp3o/elsewhere.csv" "$t/x4-want0" && [ ! -e "$t/xp3o/notes.txt" ] || fail "export P3: FILE that is a dangling symlink to a path other than the store is written through it as in AC4"
 nfresh x16; nrun add one; mkdir -p "$t/x16o/adir"
 nsnap x16-before
 xrun "$t/x16o/nodir/out.csv"; nsnap x16-after
