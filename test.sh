@@ -257,4 +257,65 @@ done
 nfresh p3b; nrun del; nnosuch || fail "notes P3: a bare del prints no such note"
 [ "$(sed -n 2p notes.sh)" = "# Keeps one-line notes with numbered ids: notes.sh add <text>... | list | del <id> | search <word> | count; stored in \$NOTES_FILE (default ./notes.txt)." ] || fail "notes P4: line 2 of notes.sh is unchanged"
 nfresh p4; nrun; cmp -s "$t/err" "$t/nusage" || fail "notes P4: the usage line text is unchanged"
+# menu.sh
+menu="$PWD/menu.sh"
+mrun() { "$@" > "$t/out" 2> "$t/err"; rc=$?; }
+mok() { printf '%s\n' "$@" > "$t/want"; cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ]; }
+mdesc() { sed -n 2p "$1" | sed "s/^#[ $tab]*//"; }
+mfix() { md="$t/$1"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mline="menu.sh - $(mdesc "$menu")"; }
+mscript() { printf '#!/bin/sh\n%s\n' "$2" > "$md/$1"; }
+: > "$t/want9"
+for s in count greet menu notes repeat upper; do
+  printf '%s - %s\n' "$s.sh" "$(mdesc "$s.sh")" >> "$t/want9"
+done
+mrun sh menu.sh
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the six scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
+grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
+mrun sh -c 'cd / && sh "$1"' sh "$menu"
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
+mkdir -p "$t/mcd/sub" "$t/cdp/sub"; md="$t/mcd/sub"; cp "$menu" "$md/menu.sh"; mscript a.sh "# a"; printf '#!/bin/sh\n# decoy\n' > "$t/cdp/sub/decoy.sh"
+mrun sh -c 'cd "$1" && CDPATH="$2" sh sub/menu.sh' sh "$t/mcd" "$t/cdp"
+mok "a.sh - a" "menu.sh - $(mdesc "$menu")" || fail "menu AC9: reads the directory containing menu.sh even when CDPATH is set"
+mfix m9; mscript a.sh "# a"; mscript B.sh "# B"; mscript _x.sh "# x"
+mrun sh "$md/menu.sh"; mok "B.sh - B" "_x.sh - x" "a.sh - a" "$mline" || fail "menu AC9: names are sorted in byte order"
+mfix m10
+mscript n1.sh "echo hi"; mscript n2.sh "#"; printf '#!/bin/sh\n' > "$md/n3.sh"; mscript n4.sh " # x"
+mscript n5.sh "#  $tab "; : > "$md/n6.sh"; mscript n7.sh "#${tab}foo  bar $tab"; mscript n8.sh "##x"
+printf '#!/bin/sh' > "$md/n9.sh"
+mrun sh "$md/menu.sh"
+mok "$mline" "n1.sh - (no description)" "n2.sh - (no description)" "n3.sh - (no description)" "n4.sh - (no description)" \
+  "n5.sh - (no description)" "n6.sh - (no description)" "n7.sh - foo  bar $tab" "n8.sh - #x" "n9.sh - (no description)" ||
+  fail "menu AC10: a line 2 that is missing, not a comment, only # or only # and blanks shows (no description); otherwise the text after # and blanks is printed as it is"
+[ "$(sed -n 1p menu.sh)" = "#!/bin/sh" ] && [ "$(sed -n 1p notes.sh)" = "#!/bin/sh" ] || fail "menu AC15: menu.sh and notes.sh have #!/bin/sh on line 1"
+[ -n "$(mdesc menu.sh)" ] && [ -n "$(mdesc notes.sh)" ] && [ "$(sed -n 2p menu.sh | cut -c1)" = "#" ] && [ "$(sed -n 2p notes.sh | cut -c1)" = "#" ] || fail "menu AC15: menu.sh and notes.sh have a # description on line 2"
+mrun sh menu.sh
+grep -q '^menu\.sh - .' "$t/out" && grep -q '^notes\.sh - .' "$t/out" && ! grep -q '^\(menu\|notes\)\.sh - (no description)$' "$t/out" || fail "menu AC15: the menu shows a real description for menu.sh and notes.sh"
+mfix m16; cp greet.sh "$md/greet.sh"
+mscript u.sh '# arrow → here é'; mscript b.sh '# back\slash \n \\ %s %d %%'; mscript d.sh '# -n -e leading dash'
+gline="greet.sh - $(mdesc greet.sh)"
+mrun sh "$md/menu.sh"
+mok 'b.sh - back\slash \n \\ %s %d %%' "d.sh - -n -e leading dash" "$gline" "$mline" "u.sh - arrow → here é" || fail "menu AC16: non-ASCII, backslashes, % and a leading - are printed unchanged"
+mrun env LC_ALL=C sh "$md/menu.sh"
+mok 'b.sh - back\slash \n \\ %s %d %%' "d.sh - -n -e leading dash" "$gline" "$mline" "u.sh - arrow → here é" || fail "menu AC16: descriptions are printed unchanged under LC_ALL=C"
+mfix m17; mkdir "$md/sub" "$md/x.sh"
+mscript sub/inner.sh "# inner"; mscript plain "# plain"; mscript test.sh "# tests"; mscript .x.sh "# hidden"; mscript w.sh.bak "# backup"
+ln -s missing.sh "$md/y.sh"; ln -s sub/inner.sh "$md/z.sh"
+mrun sh "$md/menu.sh"
+mok "$mline" "z.sh - inner" || fail "menu AC17: only regular *.sh files directly in the directory are listed, except test.sh and hidden files; a symlink to a script is listed under its own name"
+mfix m18; mscript a.sh "# a"
+mrun sh "$md/menu.sh"; cp "$t/out" "$t/noargs"
+mrun sh "$md/menu.sh" -x foo '*' ""
+cmp -s "$t/out" "$t/noargs" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC18: arguments are ignored, output identical to no arguments, exit 0"
+mfix mp1
+printf '#!/bin/sh\n# boom\n: > "%s"\n' "$t/p1-ran" > "$md/boom.sh"; chmod +x "$md/boom.sh"
+mscript sub.sh '# $(: > p1-sub) `: > p1-bt`'
+mrun sh "$md/menu.sh"
+mok "boom.sh - boom" "$mline" 'sub.sh - $(: > p1-sub) `: > p1-bt`' && [ ! -e "$t/p1-ran" ] && [ ! -e "$md/p1-sub" ] && [ ! -e "$md/p1-bt" ] &&
+  [ ! -e p1-sub ] && [ ! -e p1-bt ] || fail "menu P1: a listed script is never run, sourced or evaluated"
+md="$t/my dir"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mscript "a b.sh" "# spaced name"
+mrun sh -c 'cd "$1" && sh menu.sh' sh "$md"
+mok "a b.sh - spaced name" "$mline" || fail "menu P2: a directory and a script with spaces in their names work"
+cp "$t/out" "$t/p2-here"
+mrun sh -c 'cd / && sh "$1"' sh "$md/menu.sh"
+cmp -s "$t/out" "$t/p2-here" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu P2: output from / is identical to output from the directory with spaces"
 echo ok
