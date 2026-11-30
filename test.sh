@@ -265,11 +265,11 @@ mdesc() { sed -n 2p "$1" | sed "s/^#[ $tab]*//"; }
 mfix() { md="$t/$1"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mline="menu.sh - $(mdesc "$menu")"; }
 mscript() { printf '#!/bin/sh\n%s\n' "$2" > "$md/$1"; }
 : > "$t/want9"
-for s in count greet menu notes repeat upper; do
+for s in count export greet menu notes repeat upper; do
   printf '%s - %s\n' "$s.sh" "$(mdesc "$s.sh")" >> "$t/want9"
 done
 mrun sh menu.sh
-cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the six scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the seven scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
 grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
 mrun sh -c 'cd / && sh "$1"' sh "$menu"
 cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
@@ -318,4 +318,243 @@ mok "a b.sh - spaced name" "$mline" || fail "menu P2: a directory and a script w
 cp "$t/out" "$t/p2-here"
 mrun sh -c 'cd / && sh "$1"' sh "$md/menu.sh"
 cmp -s "$t/out" "$t/p2-here" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu P2: output from / is identical to output from the directory with spaces"
+# export.sh
+xsh="$PWD/export.sh"
+xrun() { NOTES_FILE="$nf" sh "$xsh" "$@" > "$t/out" 2> "$t/err"; rc=$?; }
+xcd() { xd=$1; shift; (cd "$xd" && NOTES_FILE="$nf" sh "$xsh" "$@") > "$t/out" 2> "$t/err"; rc=$?; }
+xin() { xd=$1; shift; (unset NOTES_FILE; cd "$xd" && sh "$xsh" "$@") > "$t/out" 2> "$t/err"; rc=$?; }
+xfail() { printf '%s\n' "$1" > "$t/want"; [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/want" && [ "$rc" = "$2" ]; }
+xstore() { xfail "FILE is the notes store" 2; }
+dsnap() { (cd "$1" && ls -A && cat ./*) > "$t/$2" 2>/dev/null; }
+[ "$(sed -n 1p export.sh)" = "#!/bin/sh" ] || fail "export P1: line 1 is #!/bin/sh"
+case $(sed -n 2p export.sh) in "# "?*) ;; *) fail "export P1: line 2 is a # description" ;; esac
+mrun sh menu.sh
+grep -q '^export\.sh - .' "$t/out" && ! grep -q '^export\.sh - (no description)$' "$t/out" || fail "export P1: the menu shows a real description for export.sh"
+nfresh x1
+nrun add one; nrun add two; nrun add three
+xrun; nok "id,text" "1,one" "2,two" "3,three" || fail "export AC1: prints id,text then 1,one 2,two 3,three, exit 0, no stderr"
+mkdir "$t/x1u"
+(unset NOTES_FILE; cd "$t/x1u" && sh "$notes" add one && sh "$notes" add two) > /dev/null
+xin "$t/x1u"; nok "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE unset reads ./notes.txt of the current directory"
+nf=; xcd "$t/x1u"; nok "id,text" "1,one" "2,two" || fail "export AC1: NOTES_FILE empty reads ./notes.txt of the current directory"
+mkdir "$t/x1a"; (cd "$t/x1a" && NOTES_FILE=x=1 sh "$notes" add one && NOTES_FILE=x=1 sh "$notes" add two) > /dev/null
+nf=x=1; xcd "$t/x1a" < /dev/null; nok "id,text" "1,one" "2,two" || fail "export AC1: a NOTES_FILE named like an awk assignment (x=1) is read as the notes file"
+nfresh x1n; printf '1: a\n2: b' > "$nf"
+xrun; nok "id,text" "1,a" "2,b" || fail "export AC1: a last store line without a trailing newline is exported"
+nfresh x1o; echo id,text > "$t/x1o-want"
+i=1; while [ "$i" -le 12 ]; do nrun add "n$i"; echo "$i,n$i" >> "$t/x1o-want"; i=$((i + 1)); done
+xrun; cmp -s "$t/out" "$t/x1o-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export AC1: notes 1 to 12 are exported oldest first, 10 to 12 after 9"
+nfresh x2
+nrun add one; nrun add "a, b"; nrun add 'say "hi"'; nrun add '"x", y'; nrun add plain text
+xrun; nok "id,text" "1,one" '2,"a, b"' '3,"say ""hi"""' '4,"""x"", y"' "5,plain text" || fail "export AC2: a text with a comma or a double quote is quoted with its quotes doubled, others are not"
+nfresh x3
+xrun; nok "id,text" && [ -z "$(ls -A "$t/x3")" ] || fail "export AC3: a missing store prints only id,text, exit 0, and creates no file"
+: > "$nf"
+xrun; nok "id,text" && [ "$(ls -A "$t/x3")" = notes ] || fail "export AC3: an empty notes file prints only id,text, exit 0, and creates no file"
+mkdir "$t/x3d"
+xin "$t/x3d"; nok "id,text" && [ -z "$(ls -A "$t/x3d")" ] || fail "export AC3: NOTES_FILE unset and no ./notes.txt prints only id,text and creates no file"
+mkdir "$t/x4"
+printf '%s\n' "id,text" "1,one" "2,two" "3,three" > "$t/x4-want"
+nf="$t/x1/notes"
+xrun "$t/x4/out.csv"; nok "exported 3" && cmp -s "$t/x4/out.csv" "$t/x4-want" || fail "export AC4: FILE holds the CSV that stdout shows, stdout is only exported 3, exit 0"
+{ cat "$t/x4-want" "$t/x4-want"; echo stale; } > "$t/x4/old.csv"
+xrun "$t/x4/old.csv"; nok "exported 3" && cmp -s "$t/x4/old.csv" "$t/x4-want" || fail "export AC4: an existing longer FILE is overwritten with exactly the CSV"
+nf="$t/x2/notes"; xrun; cp "$t/out" "$t/x4-want2"
+xrun "$t/x4/q.csv"; nok "exported 5" && cmp -s "$t/x4/q.csv" "$t/x4-want2" || fail "export AC4: quoted rows are written to FILE byte for byte as on stdout"
+nfresh x4e; printf 'id,text\n' > "$t/x4-want0"; echo junk > "$t/x4/e.csv"
+xrun "$t/x4/e.csv"; nok "exported 0" && cmp -s "$t/x4/e.csv" "$t/x4-want0" && [ -z "$(ls -A "$t/x4e")" ] || fail "export AC4: with a missing store FILE holds only the header and stdout is exported 0"
+: > "$nf"; echo junk > "$t/x4/e.csv"
+xrun "$t/x4/e.csv"; nok "exported 0" && cmp -s "$t/x4/e.csv" "$t/x4-want0" || fail "export AC4: with an empty notes file FILE holds only the header and stdout is exported 0"
+nfresh x10
+nrun add one; nrun add two
+nsnap x10-before
+xrun; nsnap x10-after
+nok "id,text" "1,one" "2,two" && cmp -s "$t/x10-before" "$t/x10-after" || fail "export AC10: export to stdout leaves the notes file and .lastid byte-for-byte unchanged"
+xrun "$t/x10.csv"; nsnap x10-after
+nok "exported 2" && cmp -s "$t/x10-before" "$t/x10-after" || fail "export AC10: export to FILE leaves the notes file and .lastid byte-for-byte unchanged"
+nfresh x10b
+nrun add one; nrun add two; nrun add three; : > "$nf"; nrun add four
+xrun; nok "id,text" "4,four" || fail "export AC10: a notes file emptied by hand then given add four exports as 4,four"
+nfresh x11; nrun add one; mkdir "$t/x11w"; echo keep > "$t/x11w/a"
+nsnap x11-before; dsnap "$t/x11w" x11w-before
+x11() {
+  xcd "$t/x11w" "$@"; nsnap x11-after; dsnap "$t/x11w" x11w-after
+  xfail "usage: export.sh [FILE]" 2 && cmp -s "$t/x11-before" "$t/x11-after" && cmp -s "$t/x11w-before" "$t/x11w-after" ||
+    fail "export AC11: $# arguments print only the usage line, exit 2, and create or change no file"
+}
+x11 a b; x11 a b c; x11 "" ""; x11 new.csv b
+mkdir "$t/x15"
+(unset NOTES_FILE; cd "$t/x15" && sh "$notes" add one && sh "$notes" add two) > /dev/null
+printf '%s\n' "id,text" "1,one" "2,two" > "$t/x15-want"
+dsnap "$t/x15" x15-before; cp "$t/x15/notes.txt" "$t/x15-store"; cp "$t/x15/notes.txt.lastid" "$t/x15-last"
+for f in notes.txt ./notes.txt "$t/x15/notes.txt" "$t/x15/../x15/notes.txt" notes.txt.lastid ./notes.txt.lastid "$t/x15/notes.txt.lastid"; do
+  xin "$t/x15" "$f"; dsnap "$t/x15" x15-after
+  xstore && cmp -s "$t/x15-before" "$t/x15-after" || fail "export AC15: FILE $f with the default store prints only FILE is the notes store, exit 2, store unchanged"
+done
+mkdir -p "$t/x15b/a"; nf="$t/x15b/a/notes"; nrun add one; nrun add two
+dsnap "$t/x15b/a" x15b-before; cp "$t/x15b/a/notes" "$t/x15b-notes"
+for f in "$nf" "$nf.lastid" a/notes ./a/notes a/../a/notes.lastid; do
+  xcd "$t/x15b" "$f"; dsnap "$t/x15b/a" x15b-after
+  xstore && cmp -s "$t/x15b-before" "$t/x15b-after" || fail "export AC15: FILE $f with NOTES_FILE=$nf prints only FILE is the notes store, exit 2, store unchanged"
+done
+nf=a/notes
+for f in "$t/x15b/a/notes" "$t/x15b/a/notes.lastid" ./a/notes; do
+  xcd "$t/x15b" "$f"; dsnap "$t/x15b/a" x15b-after
+  xstore && cmp -s "$t/x15b-before" "$t/x15b-after" || fail "export AC15: FILE $f with the relative NOTES_FILE=a/notes is refused as the notes store"
+done
+xin "$t/x15" notes.csv; nok "exported 2" && cmp -s "$t/x15/notes.csv" "$t/x15-want" || fail "export AC15: FILE notes.csv next to the default store is written as in AC4"
+xin "$t/x15" notes.txt.lastid.bak; nok "exported 2" && cmp -s "$t/x15/notes.txt.lastid.bak" "$t/x15-want" || fail "export AC15: FILE notes.txt.lastid.bak next to the store is written as in AC4"
+cmp -s "$t/x15/notes.txt" "$t/x15-store" && cmp -s "$t/x15/notes.txt.lastid" "$t/x15-last" || fail "export AC15: writing a FILE next to the store leaves the store unchanged"
+mkdir "$t/x15l"; ln -s ../x15/notes.txt "$t/x15l/alias.csv"; ln "$t/x15/notes.txt.lastid" "$t/x15l/hard.csv"
+for f in "$t/x15l/alias.csv" "$t/x15l/hard.csv"; do
+  xin "$t/x15" "$f"
+  xstore && cmp -s "$t/x15/notes.txt" "$t/x15-store" && cmp -s "$t/x15/notes.txt.lastid" "$t/x15-last" || fail "export AC15: FILE $f, a symlink or hard link to the store, is refused as the notes store"
+done
+nf="$t/x15b/a/notes"; xcd "$t/x15b" a/notes.csv; nok "exported 2" && cmp -s "$t/x15b/a/notes.csv" "$t/x15-want" || fail "export AC15: FILE a/notes.csv next to NOTES_FILE=a/notes is written as in AC4"
+mkdir "$t/x15n"; nf="$t/x15b/a/notes"
+for f in "$t/x15b/notes" "$t/x15b/notes.lastid" "$t/x15n/notes.txt"; do
+  xcd "$t/x15n" "$f"; nok "exported 2" && cmp -s "$f" "$t/x15-want" && cmp -s "$t/x15b/a/notes" "$t/x15b-notes" || fail "export AC15: FILE $f that only shares the store's name is written as in AC4"
+done
+mkdir "$t/x15m"; xin "$t/x15m" "$t/x15b/a/notes.txt"
+nok "exported 0" && cmp -s "$t/x15b/a/notes.txt" "$t/x4-want0" || fail "export AC15: FILE notes.txt in another dir than the default store is written as in AC4"
+mkdir "$t/xp3"
+for f in notes.txt ./notes.txt "$t/xp3/notes.txt" notes.txt.lastid; do
+  xin "$t/xp3" "$f"; xstore && [ -z "$(ls -A "$t/xp3")" ] || fail "export P3: FILE $f before the default store exists is refused as the notes store and the dir stays empty"
+done
+mkdir -p "$t/xp3l/real"; ln -s real "$t/xp3l/link"
+nf="$t/xp3l/real/notes"
+for f in "$t/xp3l/link/notes" "$t/xp3l/link/notes.lastid"; do
+  xcd "$t/xp3l" "$f"; xstore && [ -z "$(ls -A "$t/xp3l/real")" ] || fail "export P3: FILE $f through a symlinked dir to the missing store is refused"
+done
+nf="$t/xp3l/link/notes"; xcd "$t/xp3l" "$t/xp3l/real/notes"
+xstore && [ -z "$(ls -A "$t/xp3l/real")" ] || fail "export P3: FILE in the real dir of a NOTES_FILE given through a symlinked dir is refused"
+mkdir "$t/xp3s"; ln -s notes.txt "$t/xp3s/alias.csv"; ln -s alias.csv "$t/xp3s/chain.csv"
+for f in alias.csv chain.csv; do
+  xin "$t/xp3s" "$f"; xstore && [ "$(ls -A "$t/xp3s" | tr '\n' ' ')" = "alias.csv chain.csv " ] || fail "export P3: FILE $f, a symlink leading to the missing store, is refused and creates nothing"
+done
+nfresh xp3d; nrun add one; rm "$nf.lastid"; cp "$nf" "$t/xp3d-notes"; ln -s ../xp3d/notes.lastid "$t/xp3l/last.csv"
+xrun "$t/xp3l/last.csv"; xstore && [ ! -e "$nf.lastid" ] && cmp -s "$nf" "$t/xp3d-notes" || fail "export P3: FILE that is a symlink to the missing .lastid is refused and .lastid stays missing"
+mkdir "$t/xp3t"; ln -s real-notes "$t/xp3t/notes"; nf="$t/xp3t/notes"
+xrun "$t/xp3t/real-notes"; xstore && [ ! -e "$t/xp3t/real-notes" ] || fail "export P3: FILE that is the missing target of a NOTES_FILE symlink is refused"
+mkdir "$t/xp3o"; ln -s elsewhere.csv "$t/xp3o/other.csv"
+xin "$t/xp3o" other.csv; nok "exported 0" && cmp -s "$t/xp3o/elsewhere.csv" "$t/x4-want0" && [ ! -e "$t/xp3o/notes.txt" ] || fail "export P3: FILE that is a dangling symlink to a path other than the store is written through it as in AC4"
+mkdir "$t/xp3a"; ln -s "$t/xp3a/notes.txt" "$t/xp3a/abs.csv"
+for f in ./abs.csv "$t/xp3a/abs.csv"; do
+  xin "$t/xp3a" "$f"; xstore && [ "$(ls -A "$t/xp3a")" = abs.csv ] || fail "export P3: FILE $f, a symlink with an absolute target to the missing store, is refused and creates nothing"
+done
+mkdir -p "$t/xp3r/deep/real"; ln -s deep/real "$t/xp3r/link"; ln -s ../notes.txt "$t/xp3r/deep/real/x.csv"
+nf=deep/notes.txt; xcd "$t/xp3r" link/x.csv
+xstore && [ ! -e "$t/xp3r/deep/notes.txt" ] && [ ! -e "$t/xp3r/notes.txt" ] || fail "export P3: FILE link/x.csv, a ../ symlink reached through a symlinked dir, to the missing store deep/notes.txt is refused"
+mkdir "$t/x15nl"
+(unset NOTES_FILE; cd "$t/x15nl" && sh "$notes" add one && sh "$notes" add two) > /dev/null
+cp "$t/x15nl/notes.txt" "$t/x15nl-store"; cp "$t/x15nl/notes.txt.lastid" "$t/x15nl-last"
+for f in "notes.txt$nl" "notes.txt.lastid$nl"; do
+  xin "$t/x15nl" "$f"
+  nok "exported 2" && cmp -s "$t/x15nl/$f" "$t/x15-want" && cmp -s "$t/x15nl/notes.txt" "$t/x15nl-store" && cmp -s "$t/x15nl/notes.txt.lastid" "$t/x15nl-last" ||
+    fail "export AC15: FILE named like a store file plus a trailing newline, a different path next to the store, is written as in AC4"
+done
+mkdir "$t/xp3n"
+xin "$t/xp3n" "notes.txt$nl"; nok "exported 0" && cmp -s "$t/xp3n/notes.txt$nl" "$t/x4-want0" && [ ! -e "$t/xp3n/notes.txt" ] || fail "export P3: FILE notes.txt plus a trailing newline before the store exists is written as in AC4"
+mkdir "$t/xp3k"; ln -s "notes.txt$nl" "$t/xp3k/nl.csv"
+xin "$t/xp3k" nl.csv; nok "exported 0" && cmp -s "$t/xp3k/notes.txt$nl" "$t/x4-want0" && [ ! -e "$t/xp3k/notes.txt" ] || fail "export P3: FILE that is a symlink to notes.txt plus a trailing newline is written through it as in AC4"
+mkdir "$t/xp3m" "$t/xp3m/d" "$t/xp3m/d$nl"; nf="$t/xp3m/d/notes"
+xrun "$t/xp3m/d$nl/notes"; nok "exported 0" && cmp -s "$t/xp3m/d$nl/notes" "$t/x4-want0" && [ -z "$(ls -A "$t/xp3m/d")" ] || fail "export P3: FILE in a dir named like the store's dir plus a trailing newline is written as in AC4"
+mkdir -p "$t/xp3-/-"; nf=-/notes
+for f in ./-/notes ./-/notes.lastid; do
+  xcd "$t/xp3-" "$f"; xstore && [ -z "$(ls -A "$t/xp3-/-")" ] || fail "export P3: FILE $f with NOTES_FILE=-/notes, a store not created yet in a dir named -, is refused and nothing is created"
+done
+xcd "$t/xp3-" ./-/other.csv; nok "exported 0" && [ "$(ls -A "$t/xp3-/-")" = other.csv ] && cmp -s "$t/xp3-/-/other.csv" "$t/x4-want0" || fail "export P3: FILE ./-/other.csv next to the missing store in a dir named - is written as in AC4"
+mkdir "$t/xp3-l"; ln -s . "$t/xp3-l/-"
+xin "$t/xp3-l" -/notes.txt; xstore && [ "$(ls -A "$t/xp3-l")" = - ] || fail "export P3: FILE -/notes.txt, through a link named - to the dir of the missing default store, is refused and nothing is created"
+mkdir -p "$t/xp3-d/-d"; nf=-d/notes; xcd "$t/xp3-d" ./-d/notes
+xstore && [ -z "$(ls -A "$t/xp3-d/-d")" ] || fail "export P3: FILE ./-d/notes with NOTES_FILE=-d/notes, a store not created yet in a dir named -d, is refused"
+mkdir -p "$t/xp3c/w/a" "$t/xp3c/decoy/a"
+for p in "a/notes $t/xp3c/w/a/notes" "$t/xp3c/w/a/notes a/notes"; do
+  (cd "$t/xp3c/w" && CDPATH="$t/xp3c/decoy" NOTES_FILE=${p%% *} sh "$xsh" "${p#* }") > "$t/out" 2> "$t/err"; rc=$?
+  xstore && [ -z "$(ls -A "$t/xp3c/w/a")" ] && [ -z "$(ls -A "$t/xp3c/decoy/a")" ] ||
+    fail "export P3: with CDPATH set to a dir that also holds a/, NOTES_FILE=${p%% *} and FILE ${p#* } (store not created yet) are matched in the current dir and refused"
+done
+mkdir "$t/xp3slash"; r=xp3slash-${t##*/}; nf=/$r
+xcd "$t/xp3slash" "./$r"; [ ! -e "/$r" ] && nok "exported 0" && cmp -s "$t/xp3slash/$r" "$t/x4-want0" ||
+  fail "export P3: NOTES_FILE /$r, a store not created yet in /, is told apart from FILE ./$r in the current dir, which is written as in AC4"
+nfresh x16; nrun add one; mkdir -p "$t/x16o/adir"
+nsnap x16-before
+xrun "$t/x16o/nodir/out.csv"; nsnap x16-after
+xfail "cannot write file" 1 && [ ! -e "$t/x16o/nodir" ] && cmp -s "$t/x16-before" "$t/x16-after" || fail "export AC16: FILE in a missing directory prints only cannot write file, exit 1, store unchanged"
+xrun "$t/x16o/adir"; nsnap x16-after
+xfail "cannot write file" 1 && [ -z "$(ls -A "$t/x16o/adir")" ] && cmp -s "$t/x16-before" "$t/x16-after" || fail "export AC16: FILE that is a directory prints only cannot write file, exit 1, store unchanged"
+nfresh x16e; xrun "$t/x16o/nodir/out.csv"
+xfail "cannot write file" 1 && [ -z "$(ls -A "$t/x16e")" ] || fail "export AC16: with a missing store an unwritable FILE prints only cannot write file and the store stays missing"
+# A read-only FILE is writable for root, so that case is checked only for other users.
+if [ "$(id -u)" != 0 ]; then
+  nf="$t/x16/notes"; echo old > "$t/x16o/ro.csv"; chmod a-w "$t/x16o/ro.csv"
+  xrun "$t/x16o/ro.csv"; xfail "cannot write file" 1 && [ "$(cat "$t/x16o/ro.csv")" = old ] || fail "export AC16: a FILE without write permission prints only cannot write file, exit 1"
+  chmod u+w "$t/x16o/ro.csv"
+  nfresh x16r; nrun add one; chmod a-r "$nf"; echo old > "$t/x16o/r.csv"
+  xrun; [ ! -s "$t/out" ] && [ -s "$t/err" ] && [ "$rc" = 1 ] || fail "export AC1: an unreadable store prints nothing on stdout, an error on stderr, and exits 1"
+  xrun "$t/x16o/r.csv"; [ ! -s "$t/out" ] && [ -s "$t/err" ] && [ "$rc" = 1 ] && [ "$(cat "$t/x16o/r.csv")" = old ] || fail "export AC4: an unreadable store prints no exported line, exits 1 and leaves FILE untouched"
+  chmod u+r "$nf"
+fi
+# A watchdog stops export.sh after 10 seconds, so a symlink loop it never leaves fails this check instead of stalling the run.
+# It stops the subshells export.sh started first: a loop inside $(...) would otherwise keep running after export.sh is gone.
+xkill() { for c in $(pgrep -P "$1"); do xkill "$c"; done; kill "$1"; }
+mkdir "$t/x16l"; ln -s b "$t/x16l/a"; ln -s a "$t/x16l/b"; nf="$t/x16/notes"
+NOTES_FILE="$nf" sh "$xsh" "$t/x16l/a" > "$t/out" 2> "$t/err" & xpid=$!
+(sleep 10; xkill "$xpid") > /dev/null 2>&1 & wpid=$!
+wait "$xpid"; rc=$?; kill "$wpid" 2> /dev/null
+nsnap x16-after
+xfail "cannot write file" 1 && cmp -s "$t/x16-before" "$t/x16-after" || fail "export AC16: FILE that is a symlink loop prints only cannot write file, exit 1, within 10 seconds, store unchanged"
+mkdir "$t/x16w"; xcd "$t/x16w" ""; nsnap x16-after
+xfail "cannot write file" 1 && cmp -s "$t/x16-before" "$t/x16-after" && [ -z "$(ls -A "$t/x16w")" ] || fail "export AC16: an empty FILE argument prints only cannot write file, exit 1, store unchanged, nothing created"
+nf="$t/x16-nostore/notes"; xrun "$t/x16-nofile/out.csv"
+xfail "cannot write file" 1 && [ ! -e "$t/x16-nostore" ] && [ ! -e "$t/x16-nofile" ] || fail "export AC16: FILE in a missing dir, with the store's dir missing too, prints only cannot write file, exit 1"
+nfresh xp2
+nrun add a; nrun add b; nrun add c; nrun del 2
+xrun; nok "id,text" "1,a" "3,c" || fail "export P2: after del 2 the store exports as id,text 1,a 3,c with the gap kept"
+mkdir "$t/xp4"
+(cd "$t/xp4" && NOTES_FILE= sh "$notes" add one && NOTES_FILE= sh "$notes" add two) > /dev/null
+dsnap "$t/xp4" xp4-before
+nf=; xcd "$t/xp4" out.csv; nok "exported 2" && cmp -s "$t/xp4/out.csv" "$t/x15-want" || fail "export P4: NOTES_FILE empty writes the notes of ./notes.txt to FILE"
+rm -f "$t/xp4/out.csv"
+for f in notes.txt ./notes.txt.lastid; do
+  xcd "$t/xp4" "$f"; dsnap "$t/xp4" xp4-after
+  xstore && cmp -s "$t/xp4-before" "$t/xp4-after" || fail "export P4: NOTES_FILE empty refuses $f as the notes store"
+done
+mkdir "$t/xp4e"; xcd "$t/xp4e" notes.txt
+xstore && [ -z "$(ls -A "$t/xp4e")" ] || fail "export P4: NOTES_FILE empty refuses notes.txt before the store exists"
+nfresh xp5; mkdir "$t/xp5w"; echo keep > "$t/xp5w/zz"
+for n in -n 'a\b %s' 'x: y' '$(touch pwned)' '*' '  two lead and two trail  ' "tab${tab}inside" 'héllo ✓'; do nrun add "$n"; done
+printf '%s\n' "id,text" "1,-n" '2,a\b %s' "3,x: y" '4,$(touch pwned)' "5,*" "6,  two lead and two trail  " "7,tab${tab}inside" "8,héllo ✓" > "$t/xp5-want"
+xcd "$t/xp5w"
+cmp -s "$t/out" "$t/xp5-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export P5: note text is exported byte for byte, unquoted and never interpreted"
+for l in C C.UTF-8; do
+  (cd "$t/xp5w" && NOTES_FILE="$nf" LC_ALL=$l sh "$xsh") > "$t/out" 2> "$t/err"; rc=$?
+  cmp -s "$t/out" "$t/xp5-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export P5: the output is identical under LC_ALL=$l"
+done
+xcd "$t/xp5w" "$t/xp5.csv"; nok "exported 8" && cmp -s "$t/xp5.csv" "$t/xp5-want" || fail "export P5: FILE holds the same uninterpreted bytes"
+[ -z "$(find "$t" -name pwned)" ] && [ ! -e pwned ] || fail "export P5: no file named pwned is created"
+nfresh xp5u; printf '1: a\303(b\n2: é\377\n3: \342\202, x\n' > "$nf"
+printf 'id,text\n1,a\303(b\n2,é\377\n3,"\342\202, x"\n' > "$t/xp5u-want"
+for l in C.UTF-8 C; do
+  NOTES_FILE="$nf" LC_ALL=$l sh "$xsh" > "$t/out" 2> "$t/err"; rc=$?
+  cmp -s "$t/out" "$t/xp5u-want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "export P5: bytes that are not valid UTF-8 are exported unchanged, with empty stderr, under LC_ALL=$l"
+done
+nfresh xp5c; printf '1: a\nhello\n' > "$nf"
+xrun; nok "id,text" "1,a" ",hello" || fail "export P5: a hand-edited store line without ': ' is exported whole as the text, with an empty id"
+if [ -w /dev/full ]; then
+  nf="$t/x1/notes"; xrun /dev/full
+  xfail "cannot write file" 1 || fail "export P6: a write error on FILE prints only cannot write file, exit 1, and no exported line"
+  # Whether the shell's printf also reports the error on stderr differs between shells (busybox stays silent), so only the status is checked.
+  NOTES_FILE="$nf" sh "$xsh" > /dev/full 2> /dev/null; rc=$?
+  [ "$rc" = 1 ] || fail "export P6: a write error on stdout exits 1"
+fi
+nfresh xp7; nrun add one; mkdir "$t/xp7o" "$t/xp7w" "$t/xp7tmp"; echo keep > "$t/xp7o/keep"; echo keep > "$t/xp7w/keep"
+nsnap xp7-before
+(cd "$t/xp7w" && TMPDIR="$t/xp7tmp" NOTES_FILE="$nf" sh "$xsh" ../xp7o/out.csv) > "$t/out" 2> "$t/err"; rc=$?
+nsnap xp7-after
+nok "exported 1" && cmp -s "$t/xp7-before" "$t/xp7-after" && [ "$(ls -A "$t/xp7o" | tr '\n' ' ')" = "keep out.csv " ] &&
+  [ "$(ls -A "$t/xp7w")" = keep ] && [ -z "$(ls -A "$t/xp7tmp")" ] || fail "export P7: export to FILE creates or changes nothing but FILE, in the notes dir, FILE's dir, the current dir or TMPDIR"
+xcd "$t/xp7" out.csv
+nok "exported 1" && [ "$(ls -A "$t/xp7" | tr '\n' ' ')" = "notes notes.lastid out.csv " ] || fail "export P7: export to a FILE in the notes dir adds only FILE there"
+[ "$had_root_notes" = yes ] || [ ! -e notes.txt ] || fail "notes P6: the export checks create no notes.txt in the repo root"
 echo ok
