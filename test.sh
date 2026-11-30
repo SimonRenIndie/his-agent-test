@@ -129,6 +129,134 @@ mkdir "$t/n12"; nf="$t/n12/notes"
 nrun add hello world; nrun add -n; nrun add 'a\b %s'; nrun add 'x: y'; nrun add "l1${nl}l2"
 nrun list; nok "1: hello world" "2: -n" '3: a\b %s' "4: x: y" "5: l1 l2" || fail "notes AC12: text is joined by one space, stored literally, a newline becomes a space"
 [ "$had_root_notes" = yes ] || [ ! -e notes.txt ] || fail "notes P6: the checks create no notes.txt in the repo root"
+# notes.sh del and search
+nfresh() { rm -rf "$t/$1"; mkdir "$t/$1"; nf="$t/$1/notes"; }
+nsnap() { (cd "$(dirname "$nf")" && ls -A && cat ./*) > "$t/$1" 2>/dev/null; }
+printf '%s\n' "no such note" > "$t/nnosuch"
+nnosuch() { [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/nnosuch" && [ "$rc" = 2 ]; }
+nfresh d1
+nrun add one; nok 1 || fail "notes AC1: add one prints 1"
+nrun add two; nok 2 || fail "notes AC1: add two prints 2"
+nrun add three; nok 3 || fail "notes AC1: add three prints 3"
+nrun del 3
+nrun add four; nok 4 || fail "notes AC1: after del 3 the next add prints 4"
+nrun del 1; nrun del 2; nrun del 4
+nrun list; nok "no notes" || fail "notes AC1: every note deleted"
+nrun add five; nok 5 || fail "notes AC1: after every note is deleted the next add prints a never-used id"
+nfresh d2
+nrun add first; nrun add second
+nrun list; nok "1: first" "2: second" || fail "notes AC2: list prints 1: first then 2: second"
+nrun del 1
+nrun list; nok "2: second" || fail "notes AC2: after del 1 list prints only 2: second"
+nfresh d3
+nrun list; nok "no notes" || fail "notes AC3: list on a missing notes file prints no notes"
+: > "$nf"
+nrun list; nok "no notes" || fail "notes AC3: list on an empty notes file prints no notes"
+nrun add a; nrun add b; nrun del 1; nrun del 2
+nrun list; nok "no notes" || fail "notes AC3: list prints no notes when all notes were deleted"
+nfresh d4
+nrun add a; nrun add b; nrun add c
+nrun del 2; nok "deleted 2" || fail "notes AC4: del 2 prints deleted 2, exit 0, no stderr"
+nrun list; nok "1: a" "3: c" || fail "notes AC4: del 2 leaves the other notes unchanged"
+nfresh d4b
+nrun add "  a\\b${tab}-n %s *  "; nrun add x
+nrun del 2
+nrun list; nok "1:   a\\b${tab}-n %s *  " || fail "notes AC4: del keeps a surviving note's backslash, tab and blanks byte for byte"
+nfresh d4c
+i=1; while [ "$i" -le 12 ]; do nrun add "n$i"; i=$((i + 1)); done
+nrun del 1
+nrun list; nok "2: n2" "3: n3" "4: n4" "5: n5" "6: n6" "7: n7" "8: n8" "9: n9" "10: n10" "11: n11" "12: n12" || fail "notes AC4: del 1 among 12 notes leaves notes 10 to 12"
+nsnap d4c-before
+nrun del 1; nnosuch || fail "notes AC5: a second del 1 prints no such note while notes 10 to 12 exist"
+nsnap d4c-after
+cmp -s "$t/d4c-before" "$t/d4c-after" || fail "notes AC5: a second del 1 leaves notes 10 to 12 unchanged"
+nfresh d5
+nrun add a; nrun add b; nrun add c; nrun del 2
+nsnap d5-before
+for id in 99 2 abc 1.5 01 0 -1 "" +1 " 1" "1 " 1x; do
+  nrun del "$id"; nnosuch || fail "notes AC5: del '$id' prints only no such note on stderr, exit 2"
+done
+nrun del; nnosuch || fail "notes AC5: del with no id prints only no such note on stderr, exit 2"
+nsnap d5-after
+cmp -s "$t/d5-before" "$t/d5-after" || fail "notes AC5: a rejected del leaves the notes unchanged"
+nfresh d5b
+nrun add "x: y"
+nrun del "1: x"; nnosuch || fail "notes AC5: del of an id followed by note text prints no such note"
+nrun list; nok "1: x: y" || fail "notes AC5: del of an id followed by note text leaves the note"
+nfresh d6
+nrun add Buy MILK; nrun add milk run; nrun add tea
+nrun search milk; nok "1: Buy MILK" "2: milk run" || fail "notes AC6: search milk prints 1: Buy MILK and 2: milk run"
+nrun search MiLk; nok "1: Buy MILK" "2: milk run" || fail "notes AC6: search is ASCII case-insensitive"
+nrun search coffee; nok "no match" || fail "notes AC6: search coffee prints no match"
+nfresh d6c
+nrun add "École"
+NOTES_FILE="$nf" LC_ALL=C.UTF-8 sh "$notes" search "école" > "$t/out" 2> "$t/err"; rc=$?
+nok "no match" || fail "notes AC6: search folds ASCII letters only, also under a UTF-8 locale"
+nfresh d6b
+nrun add buy milk; nrun add milk buy
+nrun search buy milk; nok "1: buy milk" || fail "notes AC6: search buy milk searches for the joined phrase"
+nrun search "buy${nl}milk"; nok "1: buy milk" || fail "notes AC6: search turns a newline into a space like add"
+nfresh d7
+nrun count; nok 0 || fail "notes AC7: count prints 0 when there are no notes"
+nrun add a; nrun add b
+nrun count; nok 2 || fail "notes AC7: count prints 2 after two adds"
+nrun del 1
+nrun count; nok 1 || fail "notes AC7: count prints 1 after one del"
+nfresh d13
+nrun list; nok "no notes" || fail "notes AC13: list on a missing store prints no notes"
+nrun count; nok 0 || fail "notes AC13: count on a missing store prints 0"
+nrun search x; nok "no match" || fail "notes AC13: search x on a missing store prints no match"
+nrun del 1; nnosuch || fail "notes AC13: del 1 on a missing store prints no such note, exit 2"
+[ -z "$(ls -A "$t/d13")" ] || fail "notes AC13: commands on a missing store create no file"
+nfresh d14
+nrun add abc
+nrun search a.c; nok "no match" || fail "notes AC14: search a.c does not match abc"
+nrun search '*'; nok "no match" || fail "notes AC14: search * does not match abc"
+nrun add 'a.c*'
+nrun search a.c; nok "2: a.c*" || fail "notes AC14: search a.c matches a.c*"
+nrun search '*'; nok "2: a.c*" || fail "notes AC14: search * matches a.c*"
+nfresh d14b
+nrun add foo; nrun add 'x\y'
+nrun search 1; nok "no match" || fail "notes AC14: search 1 does not match note 1: foo by its id"
+nrun search :; nok "no match" || fail "notes AC14: search does not match the id separator"
+nrun search 'x\y'; nok '2: x\y' || fail "notes AC14: a backslash is matched literally"
+nfresh p1; mkdir "$t/p1w"; echo keep > "$t/p1w/keep"
+nrun add a; nrun add b
+ino1=$(ls -i "$nf" | awk '{ print $1 }')
+(cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-before")
+mkdir "$t/p1-bin"; realmv=$(command -v mv)
+printf '%s\n' '#!/bin/sh' 'for a; do src=$last; last=$a; done' "printf '%s\\n' \"\$src\" > '$t/p1-mvsrc'" "exec '$realmv' \"\$@\"" > "$t/p1-bin/mv"
+chmod +x "$t/p1-bin/mv"
+(cd "$t/p1w" && PATH="$t/p1-bin:$PATH" NOTES_FILE="$nf" TMPDIR="$t/p1-no-tmpdir" sh "$notes" del 1 > /dev/null) || fail "notes P1: del works without a usable TMPDIR, its temp file sits in the notes dir"
+# A shell whose mv is a builtin (busybox) never runs the PATH shim, so this check needs mv to be a file.
+case $realmv in /*) [ -f "$t/p1-mvsrc" ] && [ "$(dirname "$(cat "$t/p1-mvsrc")")" = "$t/p1" ] || fail "notes P1: del moves its temp file from the notes dir over the notes file" ;; esac
+(cd "$t" && find . ! -path ./p1 ! -path './p1/*' ! -path './p1-*' | sort > "$t/p1-after")
+cmp -s "$t/p1-before" "$t/p1-after" || fail "notes P1: del creates nothing outside the notes dir"
+ino2=$(ls -i "$nf" | awk '{ print $1 }')
+nrun list; nok "2: b" || fail "notes P1: del keeps the other notes"
+[ "$ino1" != "$ino2" ] || fail "notes P1: del replaces the notes file with mv instead of rewriting it in place"
+[ "$(ls -A "$t/p1" | wc -l)" -eq 2 ] || fail "notes P1: after del the notes dir holds only the notes file and its companion"
+[ "$(ls -A "$t/p1w")" = keep ] && [ "$(cat "$t/p1w/keep")" = keep ] || fail "notes P1: del writes nothing outside the notes dir"
+nfresh p2
+nrun add a; nrun add b; cp "$nf.lastid" "$t/p2-last"
+nrun del 2; nrun del 1; nrun del 2
+cmp -s "$nf.lastid" "$t/p2-last" || fail "notes P2: del never lowers or resets the id counter"
+nfresh p2b
+nrun search x; nrun del 1; nrun del abc; nrun del
+[ -z "$(ls -A "$t/p2b")" ] || fail "notes P2: search and a rejected del on a missing store create neither file"
+for s in new old; do
+  nfresh p3; [ "$s" = old ] && nrun add one
+  nsnap p3-before
+  for c in "search" "search ''" "search ' '" "search '$tab'" "search '$nl'" "search '' ''" "del 1 2"; do
+    eval "nrun $c"
+    [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/nusage" && [ "$rc" = 2 ] || fail "notes P3: $c on a $s store prints only the usage line, exit 2"
+  done
+  nsnap p3-after
+  cmp -s "$t/p3-before" "$t/p3-after" || fail "notes P3: a usage error on a $s store stores nothing"
+done
+nfresh p3b; nrun del; nnosuch || fail "notes P3: a bare del prints no such note"
+[ "$(sed -n 2p notes.sh)" = "# Keeps one-line notes with numbered ids: notes.sh add <text>... | list | del <id> | search <word> | count; stored in \$NOTES_FILE (default ./notes.txt)." ] || fail "notes P4: line 2 of notes.sh is unchanged"
+nfresh p4; nrun; cmp -s "$t/err" "$t/nusage" || fail "notes P4: the usage line text is unchanged"
 # menu.sh
 menu="$PWD/menu.sh"
 mrun() { "$@" > "$t/out" 2> "$t/err"; rc=$?; }
