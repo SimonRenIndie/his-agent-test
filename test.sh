@@ -4,6 +4,9 @@ fail() { echo "FAIL: $1"; exit 1; }
 t=$(mktemp -d)
 [ "$(sh greet.sh Ann)" = "Hello, Ann!" ] || fail "AC2: greet with a name"
 [ "$(sh greet.sh)" = "Hello, world!" ] || fail "AC1: greet with no name"
+[ "$(sh greet.sh Ann Bob)" = "Hello, Ann and Bob!" ] || fail "AC1 greet two names joined with and"
+[ "$(sh greet.sh Ann Bob Cy)" = "Hello, Ann, Bob and Cy!" ] || fail "AC2 greet three names with commas and a final and"
+[ "$(sh greet.sh Ann)" = "Hello, Ann!" ] && [ "$(sh greet.sh)" = "Hello, world!" ] || fail "AC3 one name and no name are unchanged"
 printf 'a\nb\n' > "$t/two.txt"
 [ "$(sh count.sh "$t/two.txt")" = "2" ] || fail "AC2 count two lines with trailing newline"
 [ "$(sh upper.sh hello there)" = "HELLO THERE" ] || fail "AC1 upper several words"
