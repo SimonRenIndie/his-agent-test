@@ -308,6 +308,58 @@ if [ "$(id -u)" != 0 ]; then
   nrun clear; [ ! -s "$t/out" ] && [ -s "$t/err" ] && [ "$rc" = 1 ] && [ "$(cat "$nf")" = "1: one" ] || fail "clear AC1: clear on a notes file that cannot be emptied prints nothing on stdout, an error on stderr, exit 1"
   chmod u+w "$nf"
 fi
+# trim.sh
+trim="$PWD/trim.sh"
+trun() { NOTES_FILE="$nf" sh "$trim" "$@" > "$t/out" 2> "$t/err"; rc=$?; }
+printf '%s\n' "usage: trim.sh N [--yes]" > "$t/tusage"
+tnotes() { nfresh "$1"; shift; for w in "$@"; do nrun add "$w"; done; }
+tnotes t1 a b c d e; cp "$nf.lastid" "$t/t1-last"; trun 2 --yes
+nok "trimmed 3" || fail "trim AC1: trim 2 --yes on five notes prints trimmed 3, exit 0, no stderr"
+[ "$(cat "$nf")" = "$(printf '4: d\n5: e')" ] || fail "trim AC1: trim 2 --yes on five notes keeps the two newest notes unchanged and deletes the three oldest"
+[ "$(ls -A "$t/t1" | tr '\n' ' ')" = "notes notes.lastid " ] || fail "trim AC1: trim leaves no temporary file next to the notes file"
+for args in "2" "2 --yes"; do
+  for set in "" "a" "a b"; do
+    tnotes t2 $set; nsnap t2-before; trun $args; nsnap t2-after
+    nok "trimmed 0" && cmp -s "$t/t2-before" "$t/t2-after" || fail "trim AC2: trim $args with '$set' notes deletes nothing, prints trimmed 0, exit 0"
+  done
+  nfresh t2c; trun $args
+  nok "trimmed 0" && [ -z "$(ls -A "$t/t2c")" ] || fail "trim AC2: trim $args with no notes file prints trimmed 0 and creates no file"
+done
+nfresh t2d; : > "$nf"; trun 2; nok "trimmed 0" && [ ! -s "$nf" ] || fail "trim AC2: trim 2 on an empty notes file prints trimmed 0"
+tbad() {
+  label=$1; shift; tnotes t3 a b c d e; nsnap t3-before; trun "$@"; nsnap t3-after
+  [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/tusage" && [ "$rc" = 2 ] && cmp -s "$t/t3-before" "$t/t3-after" || fail "trim AC3: $label prints only the usage line on stderr, exit 2, deletes nothing"
+}
+tbad "no N"
+tbad "N two" two
+tbad "N 1.5" 1.5
+tbad "N -1" -1
+tbad "N 0" 0
+tbad "N 02" 02
+tbad "N +2" +2
+tbad "N ' 2'" " 2"
+tbad "N empty" ""
+tbad "--yes without N" --yes
+tbad "--yes before N" --yes 2
+tbad "N then --yes then an extra argument" 2 --yes extra
+tbad "N then an extra argument" 2 extra
+tbad "N then a wrong flag" 2 --YES
+tnotes t3b a; trun; [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/tusage" && [ "$rc" = 2 ] || fail "trim AC3: no N on one note prints only the usage line, exit 2"
+nfresh t3c; trun; [ ! -s "$t/out" ] && cmp -s "$t/err" "$t/tusage" && [ "$rc" = 2 ] && [ -z "$(ls -A "$t/t3c")" ] || fail "trim AC3: no N with no notes file prints the usage line, exit 2, creates no file"
+tnotes t4 a b c d e; cp "$nf.lastid" "$t/t4-last"; trun 2 --yes; nok "trimmed 3" || fail "trim AC4: setup trim"
+cmp -s "$nf.lastid" "$t/t4-last" || fail "trim AC4: trim leaves .lastid exactly as it was"
+nrun add x; nok 6 || fail "trim AC4: after trimming five notes the next add prints 6, not 3"
+tnotes t6 a b c d e; nsnap t6-before; trun 2
+nok "would delete 3" || fail "trim AC6: trim 2 without --yes on five notes prints would delete 3, exit 0, no stderr"
+nsnap t6-after; cmp -s "$t/t6-before" "$t/t6-after" || fail "trim AC6: trim 2 without --yes on five notes deletes nothing and leaves the notes file unchanged"
+tnotes t6b a b c d; nsnap t6b-before; trun 2
+nok "would delete 2" && nsnap t6b-after && cmp -s "$t/t6b-before" "$t/t6b-after" || fail "trim AC6: trim 2 without --yes on four notes prints would delete 2 and deletes nothing"
+tnotes t6c a b c; trun 2
+nok "trimmed 1" && [ "$(cat "$nf")" = "$(printf '2: b\n3: c')" ] || fail "trim AC6: a trim that deletes exactly one note needs no --yes, deletes it and prints trimmed 1"
+tnotes t6d a b c; trun 2 --yes
+nok "trimmed 1" && [ "$(cat "$nf")" = "$(printf '2: b\n3: c')" ] || fail "trim AC6: a trim that deletes exactly one note also works with --yes"
+tnotes t6e a b c d e; trun 99999999999999999999 --yes
+nok "trimmed 0" || fail "trim AC2: a very large N deletes nothing and prints trimmed 0"
 # menu.sh
 menu="$PWD/menu.sh"
 mrun() { "$@" > "$t/out" 2> "$t/err"; rc=$?; }
@@ -316,11 +368,11 @@ mdesc() { sed -n 2p "$1" | sed "s/^#[ $tab]*//"; }
 mfix() { md="$t/$1"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mline="menu.sh - $(mdesc "$menu")"; }
 mscript() { printf '#!/bin/sh\n%s\n' "$2" > "$md/$1"; }
 : > "$t/want9"
-for s in count export greet lower menu notes repeat upper; do
+for s in count export greet lower menu notes repeat trim upper; do
   printf '%s - %s\n' "$s.sh" "$(mdesc "$s.sh")" >> "$t/want9"
 done
 mrun sh menu.sh
-cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the eight scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the nine scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
 grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
 mrun sh -c 'cd / && sh "$1"' sh "$menu"
 cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
