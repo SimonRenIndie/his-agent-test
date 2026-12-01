@@ -23,6 +23,19 @@ cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "upper n
 sh upper.sh "" > "$t/out" 2> "$t/err"; rc=$?
 printf '\n' > "$t/want"
 cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "upper no-args AC4: an empty-string argument still prints an empty line, exit 0"
+# lower.sh
+sh lower.sh HELLO There > "$t/out" 2> "$t/err"; rc=$?
+printf 'hello there\n' > "$t/want"
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "lower AC1: prints the lower-cased text, exit 0, no stderr"
+sh lower.sh ZEBRA-9 A_B > "$t/out" 2> "$t/err"; rc=$?
+printf 'zebra-9 a_b\n' > "$t/want"
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "lower AC2: letters outside A-Z are left as they are"
+sh lower.sh > "$t/out" 2> "$t/err"; rc=$?
+printf '%s\n' "usage: lower.sh WORD..." > "$t/usage"
+[ "$rc" = 2 ] && cmp -s "$t/err" "$t/usage" && [ ! -s "$t/out" ] || fail "lower AC3: no arguments writes exactly the usage line to stderr, nothing to stdout, exit 2"
+sh lower.sh "" > "$t/out" 2> "$t/err"; rc=$?
+printf '\n' > "$t/want"
+cmp -s "$t/out" "$t/want" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "lower AC3: an empty-string argument is not a usage error, prints an empty line, exit 0"
 printf 'a\nb' > "$t/two-no-nl.txt"
 [ "$(sh count.sh "$t/two-no-nl.txt")" = "2" ] || fail "AC1 count two lines without trailing newline"
 printf 'a\nb\nc' > "$t/x=1"
@@ -279,11 +292,11 @@ mdesc() { sed -n 2p "$1" | sed "s/^#[ $tab]*//"; }
 mfix() { md="$t/$1"; mkdir "$md"; cp "$menu" "$md/menu.sh"; mline="menu.sh - $(mdesc "$menu")"; }
 mscript() { printf '#!/bin/sh\n%s\n' "$2" > "$md/$1"; }
 : > "$t/want9"
-for s in count export greet menu notes repeat upper; do
+for s in count export greet lower menu notes repeat upper; do
   printf '%s - %s\n' "$s.sh" "$(mdesc "$s.sh")" >> "$t/want9"
 done
 mrun sh menu.sh
-cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the seven scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
+cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: lists the eight scripts in byte order as <name> - <line 2 text>, exit 0, no stderr"
 grep -q '^test\.sh' "$t/out" && fail "menu AC9: test.sh is not listed"
 mrun sh -c 'cd / && sh "$1"' sh "$menu"
 cmp -s "$t/out" "$t/want9" && [ ! -s "$t/err" ] && [ "$rc" = 0 ] || fail "menu AC9: output is identical when run from another directory"
